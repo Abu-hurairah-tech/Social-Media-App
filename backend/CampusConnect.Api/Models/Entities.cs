@@ -1,0 +1,190 @@
+namespace CampusConnect.Api.Models;
+
+public sealed class CampusDatabase
+{
+    public List<UserEntity> Users { get; set; } = new();
+    public List<PostEntity> Posts { get; set; } = new();
+    public List<CommentEntity> Comments { get; set; } = new();
+    public List<FriendRequestEntity> FriendRequests { get; set; } = new();
+    public List<ConversationEntity> Conversations { get; set; } = new();
+    public List<MessageEntity> Messages { get; set; } = new();
+    public List<GroupEntity> Groups { get; set; } = new();
+    public List<MarketplaceItemEntity> Marketplace { get; set; } = new();
+    public List<AdCampaignEntity> AdCampaigns { get; set; } = new();
+    public List<OrderEntity> Orders { get; set; } = new();
+    public string LastUpdated { get; set; } = DateTime.UtcNow.ToString("O");
+}
+
+public sealed class UserEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string PasswordHash { get; set; } = string.Empty;
+    public string Headline { get; set; } = string.Empty;
+    public string Major { get; set; } = "Computer Science";
+    public string Department { get; set; } = "School of Computing";
+    public string Semester { get; set; } = "Fall 2026";
+    public string University { get; set; } = "Pacific University";
+    public string Year { get; set; } = "Freshman";
+    public string Bio { get; set; } = string.Empty;
+    public string Avatar { get; set; } = "assets/images/avatar-1.svg";
+    public string CoverImage { get; set; } = "assets/images/cover-default.svg";
+    public string StudentId { get; set; } = string.Empty;
+    public string Gpa { get; set; } = "3.50";
+    public string Location { get; set; } = "Campus Science Center";
+    public List<string> Skills { get; set; } = new();
+    public List<string> Courses { get; set; } = new();
+    public List<string> Friends { get; set; } = new();
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+}
+
+public sealed class OriginalPostEmbed
+{
+    public string Id { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string AuthorId { get; set; } = string.Empty;
+    public string CourseCode { get; set; } = string.Empty;
+    public string Content { get; set; } = string.Empty;
+}
+
+public sealed class PostEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string AuthorId { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string CourseCode { get; set; } = "GEN101";
+    public List<string> Tags { get; set; } = new();
+    public string Content { get; set; } = string.Empty;
+    public string Media { get; set; } = string.Empty;
+    public string? CodeSnippet { get; set; }
+    public Dictionary<string, List<string>> Reactions { get; set; } = CreateEmptyReactions();
+    public int CommentsCount { get; set; }
+    public int SharesCount { get; set; }
+    public string? GroupId { get; set; }
+    public string? OriginalPostId { get; set; }
+    public OriginalPostEmbed? OriginalPost { get; set; }
+    public List<CommentEntity> Comments { get; set; } = new();
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+
+    public static Dictionary<string, List<string>> CreateEmptyReactions() => new()
+    {
+        ["like"] = new List<string>(),
+        ["heart"] = new List<string>(),
+        ["celebrate"] = new List<string>(),
+        ["idea"] = new List<string>(),
+        ["thinking"] = new List<string>()
+    };
+}
+
+public sealed class CommentEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string PostId { get; set; } = string.Empty;
+    public string AuthorId { get; set; } = string.Empty;
+    public string Text { get; set; } = string.Empty;
+    public string? ParentCommentId { get; set; }
+    public string? ParentId { get; set; }
+    public Dictionary<string, List<string>> Reactions { get; set; } = new()
+    {
+        ["like"] = new List<string>()
+    };
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+}
+
+public sealed class FriendRequestEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string SenderId { get; set; } = string.Empty;
+    public string ReceiverId { get; set; } = string.Empty;
+    public string Status { get; set; } = "pending";
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+}
+
+public sealed class ConversationEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string Type { get; set; } = "direct";
+    public List<string> Participants { get; set; } = new();
+    public string Name { get; set; } = string.Empty;
+    public string LastMessage { get; set; } = string.Empty;
+    public string LastMessageSnippet { get; set; } = string.Empty;
+    public string LastMessageTimestamp { get; set; } = DateTime.UtcNow.ToString("O");
+    public int UnreadCount { get; set; }
+}
+
+public sealed class MessageEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string ConversationId { get; set; } = string.Empty;
+    public string SenderId { get; set; } = string.Empty;
+    public string Text { get; set; } = string.Empty;
+    public string Timestamp { get; set; } = DateTime.UtcNow.ToString("O");
+}
+
+public sealed class GroupEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
+    public string Category { get; set; } = "Academic";
+    public string Description { get; set; } = string.Empty;
+    public string Banner { get; set; } = "assets/images/cover-default.svg";
+    public List<string> Members { get; set; } = new();
+    public int PostCount { get; set; }
+    public string CreatorId { get; set; } = string.Empty;
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+}
+
+public sealed class MarketplaceItemEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Category { get; set; } = "Textbooks";
+    public double Price { get; set; }
+    public string Condition { get; set; } = "Good";
+    public string CourseCode { get; set; } = "GEN101";
+    public string SellerId { get; set; } = string.Empty;
+    public string SellerName { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string Image { get; set; } = "assets/images/project-1.svg";
+    public string Status { get; set; } = "available";
+    public bool IsSold { get; set; }
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+}
+
+public sealed class AdCampaignEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string SponsorName { get; set; } = string.Empty;
+    public string Tagline { get; set; } = string.Empty;
+    public string TargetAudience { get; set; } = "All Students";
+    public string Placement { get; set; } = "feed";
+    public double BudgetTotal { get; set; } = 100.0;
+    public double BudgetSpent { get; set; }
+    public int Clicks { get; set; }
+    public int Impressions { get; set; }
+    public string Status { get; set; } = "active";
+    public string CtaText { get; set; } = "Learn More";
+    public string CtaLink { get; set; } = "#";
+    public string Badge { get; set; } = "Sponsored";
+    public string Image { get; set; } = "assets/images/cover-default.svg";
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+}
+
+public sealed class OrderEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string TransactionId { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
+    public string? ItemId { get; set; }
+    public List<string> ItemIds { get; set; } = new();
+    public string? AdId { get; set; }
+    public string ItemTitle { get; set; } = string.Empty;
+    public double Amount { get; set; }
+    public string PaymentMethod { get; set; } = "Student Campus Card";
+    public string DeliveryType { get; set; } = "Campus Pickup";
+    public string Status { get; set; } = "Completed";
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+}

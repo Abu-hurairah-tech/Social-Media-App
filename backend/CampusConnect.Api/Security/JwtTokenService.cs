@@ -1,0 +1,146 @@
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using CampusConnect.Api.Models;
+
+namespace CampusConnect.Api.Security;
+
+public sealed class JwtTokenService
+{
+    private readonly byte[] _secretBytes;
+    private readonly string _issuer;
+    private readonly string _audience;
+    private readonly int _expiryHours;
+
+    public JwtTokenService(IConfiguration configuration)
+    {
+        var secret = configuration["Jwt:Secret"] ?? "CampusConnect-Fallback-HS256-Key-2026-DoNotUseInProd-123456";
+        _secretBytes = Encoding.UTF8.GetBytes(secret);
+        _issuer = configuration["Jwt:Issuer"] ?? "CampusConnect.Api";
+        _audience = configuration["Jwt:Audience"] ?? "CampusConnect.Client";
+        _expiryHours = int.TryParse(configuration["Jwt:ExpiryHours"], out var hrs) && hrs > 0 ? hrs : 72;
+    }
+
+    public string CreateToken(UserEntity user)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var exp = DateTimeOffset.UtcNow.AddHours(_expiryHours).ToUnixTimeSeconds();
+
+        var header = new Dictionary<string, object>
+        {
+            ["alg"] = "HS256",
+            ["typ"] = "JWT"
+        };
+
+        var payload = new Dictionary<string, object>
+        {
+            ["sub"] = user.Id,
+            ["email"] = user.Email,
+            ["name"] = user.Name,
+            ["studentId"] = user.StudentId,
+            ["iss"] = _issuer,
+            ["aud"] = _audience,
+            ["iat"] = now,
+            ["exp"] = exp
+        };
+
+        var headerSegment = Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(header));
+        var payloadSegment = Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(payload));
+        var signingInput = $"{headerSegment}.{payloadSegment}";
+        var signature = ComputeHmacSha256(signingInput);
+        return $"{signingInput}.{signature}";
+    }
+
+    public ClaimsPrincipal? ValidateToken(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+            return null;
+
+        var segments = token.Split('.');
+        if (segments.Length != 3)
+            return null;
+
+        var signingInput = $"{segments[0]}.{segments[1]}";
+        var expectedSig = ComputeHmacSha256Bytes(signingInput);
+        byte[] actualSig;
+        try
+        {
+            actualSig = Base64UrlDecode(segments[2]);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+
+        if (!CryptographicOperations.FixedTimeEquals(expectedSig, actualSig))
+            return null;
+
+        try
+        {
+            var payloadJson = Base64UrlDecode(segments[1]);
+            using var doc = JsonDocument.Parse(payloadJson);
+            var root = doc.RootElement;
+
+            if (root.TryGetProperty("exp", out var expEl) && expEl.TryGetInt64(out var expUnix))
+            {
+                if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= expUnix)
+                    return null;
+            }
+
+            if (root.TryGetProperty("iss", out var issEl) && issEl.GetString() != _issuer)
+                return null;
+
+            if (root.TryGetProperty("aud", out var audEl) && audEl.GetString() != _audience)
+                return null;
+
+            var claims = new List<Claim>();
+            if (root.TryGetProperty("sub", out var subEl) && subEl.GetString() is { } sub)
+            {
+                claims.Add(new Claim(ClaimTypes.NameIdentifier, sub));
+                claims.Add(new Claim("sub", sub));
+            }
+            if (root.TryGetProperty("email", out var emailEl) && emailEl.GetString() is { } email)
+            {
+                claims.Add(new Claim(ClaimTypes.Email, email));
+            }
+            if (root.TryGetProperty("name", out var nameEl) && nameEl.GetString() is { } name)
+            {
+                claims.Add(new Claim(ClaimTypes.Name, name));
+            }
+            if (root.TryGetProperty("studentId", out var sidEl) && sidEl.GetString() is { } sid)
+            {
+                claims.Add(new Claim("studentId", sid));
+            }
+
+            var identity = new ClaimsIdentity(claims, "Bearer");
+            return new ClaimsPrincipal(identity);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private byte[] ComputeHmacSha256Bytes(string input)
+    {
+        using var hmac = new HMACSHA256(_secretBytes);
+        return hmac.ComputeHash(Encoding.UTF8.GetBytes(input));
+    }
+
+    private string ComputeHmacSha256(string input) => Base64UrlEncode(ComputeHmacSha256Bytes(input));
+
+    private static string Base64UrlEncode(byte[] bytes) =>
+        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private static byte[] Base64UrlDecode(string input)
+    {
+        var padded = input.Replace('-', '+').Replace('_', '/');
+        switch (padded.Length % 4)
+        {
+            case 2: padded += "=="; break;
+            case 3: padded += "="; break;
+        }
+        return Convert.FromBase64String(padded);
+    }
+}

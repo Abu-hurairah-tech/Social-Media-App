@@ -72,6 +72,16 @@ function ensureNavbarStateSubscriptions() {
   state.subscribe('friendRequests:updated', rerenderMounted);
   state.subscribe('conversations:updated', rerenderMounted);
   state.subscribe('auth:changed', rerenderMounted);
+  state.subscribe('backend:status', (status) => {
+    const badge = typeof document !== 'undefined' ? document.getElementById('backendStatusBadge') : null;
+    if (!badge) return;
+    const connected = Boolean(status && status.connected);
+    badge.className = `badge ${connected ? 'badge-success' : 'badge-secondary'} badge-xs`;
+    badge.textContent = connected ? '.NET API Live' : 'Local Mode';
+    badge.title = connected
+      ? 'Connected to ASP.NET Core (.NET 10) REST API'
+      : 'Offline LocalStorage Mode';
+  });
 }
 
 export function getBasePath() {
@@ -146,6 +156,14 @@ export function renderNavbar(mountElement, options = {}) {
             <div class="navbar-brand-text">
               <span class="brand-title">AcademicShowcase</span>
               <span class="badge badge-primary badge-xs">Campus Network</span>
+              <a
+                href="${base}api/docs"
+                target="_blank"
+                rel="noopener"
+                id="backendStatusBadge"
+                class="badge ${state.backendConnected ? 'badge-success' : 'badge-secondary'} badge-xs"
+                title="${state.backendConnected ? 'Connected to ASP.NET Core (.NET 10) REST API' : 'Offline LocalStorage Mode'}"
+              >${state.backendConnected ? '.NET API Live' : 'Local Mode'}</a>
             </div>
           </a>
         </div>

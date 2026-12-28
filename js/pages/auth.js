@@ -280,8 +280,10 @@ export async function handleLogin(e) {
     return;
   }
 
-  // Attempt login via store
-  const result = store.login(identifier, password);
+  // Attempt login via store (ASP.NET Core REST API when connected, LocalStorage fallback)
+  const result = typeof store.loginAsync === 'function'
+    ? await store.loginAsync(identifier, password)
+    : store.login(identifier, password);
 
   if (result.success) {
     // Handle Remember Me
@@ -374,7 +376,9 @@ export async function handleSignUp(e) {
     coverImage: 'assets/images/cover-default.svg'
   };
 
-  const result = store.register(newUserData);
+  const result = typeof store.registerAsync === 'function'
+    ? await store.registerAsync(newUserData)
+    : store.register(newUserData);
 
   if (result.success) {
     showAlert('success', `Welcome to Academic Showcase, ${result.user.name}! Account registered successfully.`);
