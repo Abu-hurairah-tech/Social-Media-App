@@ -1,0 +1,55 @@
+using System.Security.Claims;
+
+namespace CampusConnect.Api.Security;
+
+public sealed class JwtAuthMiddleware
+{
+    private readonly RequestDelegate _next;
+
+    public JwtAuthMiddleware(RequestDelegate next)
+    {
+        _next = next;
+    }
+
+    public async Task InvokeAsync(HttpContext context, JwtTokenService jwtService)
+    {
+        var authHeader = context.Request.Headers.Authorization.FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(authHeader) &&
+            authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            var token = authHeader["Bearer ".Length..].Trim();
+            var principal = jwtService.ValidateToken(token);
+            if (principal is not null)
+            {
+                context.User = principal;
+            }
+        }
+
+        await _next(context);
+    }
+}
+
+public static class HttpContextUserExtensions
+{
+    public static string? GetAuthenticatedUserId(this HttpContext context)
+    {
+        if (context.User.Identity?.IsAuthenticated != true)
+            return null;
+
+        return context.User.FindFirstValue(ClaimTypes.NameIdentifier)
+               ?? context.User.FindFirstValue("sub");
+    }
+
+    public static string GetCurrentUserId(this HttpContext context, string defaultId = "u1")
+    {
+        var authId = context.GetAuthenticatedUserId();
+        if (!string.IsNullOrWhiteSpace(authId))
+            return authId;
+
+        var headerId = context.Request.Headers["X-Campus-User-Id"].FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(headerId))
+            return headerId.Trim();
+
+        return defaultId;
+    }
+}

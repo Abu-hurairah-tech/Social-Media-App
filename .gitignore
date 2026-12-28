@@ -9,7 +9,13 @@ desktop.ini
 *.suo
 *.ntvs*
 *.njsproj
-*.sln
+
+# .NET build artifacts and local runtime database
+[Bb]in/
+[Oo]bj/
+*.user
+*.sln.docstates
+backend/CampusConnect.Api/App_Data/
 
 # Temp or log files
 *.log
