@@ -43,7 +43,12 @@ export function initGroupsPage() {
 
   state.subscribe('groups:updated', () => renderAllGroupsViews());
   state.subscribe('posts:created', () => renderActiveGroupFeed());
-  state.subscribe('posts:updated', () => renderActiveGroupFeed());
+  state.subscribe('posts:deleted', () => renderActiveGroupFeed());
+  state.subscribe('posts:shared', (payload) => {
+    if (payload && payload.newPost) {
+      renderActiveGroupFeed();
+    }
+  });
 }
 
 function resolveMedia(path) {

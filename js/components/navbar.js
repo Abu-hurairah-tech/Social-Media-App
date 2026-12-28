@@ -5,6 +5,75 @@
 
 import { state } from '../store/state.js';
 
+let activeNavbarMount = null;
+let activeNavbarOptions = {};
+let navbarGlobalListenersAttached = false;
+let navbarStateSubsAttached = false;
+
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function resolveAsset(path, base = '') {
+  if (!path) return `${base}assets/images/avatar-1.svg`;
+  if (/^(https?:|data:|\/|\.\.)/i.test(path)) return path;
+  return `${base}${path}`;
+}
+
+function ensureNavbarGlobalListeners() {
+  if (navbarGlobalListenersAttached) return;
+  if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+  navbarGlobalListenersAttached = true;
+
+  document.addEventListener('click', (e) => {
+    const searchForm = document.getElementById('navbarSearchForm');
+    const searchDropdown = document.getElementById('navbarSearchDropdown');
+    if (searchDropdown && (!searchForm || !searchForm.contains(e.target))) {
+      searchDropdown.classList.add('hidden');
+    }
+
+    const dropdownParent = document.getElementById('userProfileDropdown');
+    const userBtn = document.getElementById('userMenuBtn');
+    if (dropdownParent && !dropdownParent.contains(e.target)) {
+      dropdownParent.classList.remove('open');
+      if (userBtn) userBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const searchDropdown = document.getElementById('navbarSearchDropdown');
+    if (searchDropdown) searchDropdown.classList.add('hidden');
+
+    const dropdownParent = document.getElementById('userProfileDropdown');
+    const userBtn = document.getElementById('userMenuBtn');
+    if (dropdownParent && dropdownParent.classList.contains('open')) {
+      dropdownParent.classList.remove('open');
+      if (userBtn) userBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+}
+
+function ensureNavbarStateSubscriptions() {
+  if (navbarStateSubsAttached || typeof state.subscribe !== 'function') return;
+  navbarStateSubsAttached = true;
+
+  const rerenderMounted = () => {
+    if (!activeNavbarMount) return;
+    renderNavbar(activeNavbarMount, activeNavbarOptions);
+  };
+
+  state.subscribe('friendRequests:updated', rerenderMounted);
+  state.subscribe('conversations:updated', rerenderMounted);
+  state.subscribe('auth:changed', rerenderMounted);
+}
+
 export function getBasePath() {
   if (typeof window === 'undefined') return '';
   const path = window.location.pathname;
@@ -35,6 +104,9 @@ export function toggleTheme() {
 export function renderNavbar(mountElement, options = {}) {
   if (!mountElement) return;
 
+  activeNavbarMount = mountElement;
+  activeNavbarOptions = { ...options };
+
   const base = options.basePath !== undefined ? options.basePath : getBasePath();
   const currentUser = state.getCurrentUser();
   const currentTheme = (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme')) || 'light';
@@ -46,6 +118,11 @@ export function renderNavbar(mountElement, options = {}) {
   // Compute pending friend requests count
   const { incoming } = state.getFriendRequests();
   const pendingRequestsCount = incoming ? incoming.length : 0;
+
+  const safeName = escapeHtml(currentUser ? currentUser.name : 'Student Scholar');
+  const safeMajor = escapeHtml(currentUser ? currentUser.major : 'Computer Science');
+  const safeStudentId = escapeHtml(currentUser ? currentUser.studentId : 'PU-2023-CS042');
+  const safeAvatar = escapeHtml(resolveAsset(currentUser ? currentUser.avatar : '', base));
 
   mountElement.innerHTML = `
     <header class="navbar" role="banner">
@@ -142,15 +219,15 @@ export function renderNavbar(mountElement, options = {}) {
           <div class="dropdown" id="userProfileDropdown">
             <button class="user-avatar-btn" id="userMenuBtn" aria-expanded="false" aria-haspopup="true" aria-label="User Profile Menu">
               <span class="avatar avatar-sm">
-                <img src="${base}${currentUser ? currentUser.avatar : 'assets/images/avatar-1.svg'}" alt="${currentUser ? currentUser.name : 'User'}" />
+                <img src="${safeAvatar}" alt="${safeName}" />
                 <span class="avatar-status online"></span>
               </span>
             </button>
             <div class="dropdown-menu" id="userMenuDropdown" role="menu">
               <div class="user-dropdown-header">
-                <strong>${currentUser ? currentUser.name : 'Student Scholar'}</strong>
-                <span class="user-dropdown-sub">${currentUser ? currentUser.major : 'Computer Science'}</span>
-                <span class="badge badge-course badge-xs">${currentUser ? currentUser.studentId : 'PU-2023-CS042'}</span>
+                <strong>${safeName}</strong>
+                <span class="user-dropdown-sub">${safeMajor}</span>
+                <span class="badge badge-course badge-xs">${safeStudentId}</span>
               </div>
               <div class="dropdown-divider"></div>
               <a href="${base}pages/profile.html" class="dropdown-item" role="menuitem">
@@ -201,6 +278,8 @@ export function renderNavbar(mountElement, options = {}) {
 
   // Attach Event Listeners
   attachNavbarListeners(mountElement, base);
+  ensureNavbarGlobalListeners();
+  ensureNavbarStateSubscriptions();
 }
 
 function attachNavbarListeners(mountElement, base) {
@@ -245,13 +324,6 @@ function attachNavbarListeners(mountElement, base) {
     });
 
     if (searchDropdown) {
-      const esc = (str) => String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-
       searchInput.addEventListener('input', () => {
         const q = searchInput.value.trim();
         if (!q) {
@@ -262,39 +334,27 @@ function attachNavbarListeners(mountElement, base) {
         const matches = typeof state.searchUsers === 'function' ? state.searchUsers(q).slice(0, 5) : [];
         if (matches.length === 0) {
           searchDropdown.innerHTML = `
-            <div class="search-dropdown-empty">No peers matching "${esc(q)}"</div>
+            <div class="search-dropdown-empty">No peers matching "${escapeHtml(q)}"</div>
             <a href="${base}pages/friends.html?q=${encodeURIComponent(q)}" class="search-dropdown-footer">Search full directory &rarr;</a>
           `;
         } else {
           searchDropdown.innerHTML = `
             ${matches.map((u) => {
-              const av = u.avatar && !u.avatar.startsWith('http') && !u.avatar.startsWith('..') ? `${base}${u.avatar}` : (u.avatar || `${base}assets/images/avatar-1.svg`);
+              const av = resolveAsset(u.avatar, base);
               return `
-                <a href="${base}pages/profile.html?userId=${esc(u.id)}" class="search-dropdown-item" role="option">
-                  <span class="avatar avatar-xs"><img src="${esc(av)}" alt="${esc(u.name)}" /></span>
+                <a href="${base}pages/profile.html?userId=${encodeURIComponent(u.id)}" class="search-dropdown-item" role="option">
+                  <span class="avatar avatar-xs"><img src="${escapeHtml(av)}" alt="${escapeHtml(u.name)}" /></span>
                   <div class="search-dropdown-meta">
-                    <span class="search-dropdown-name">${esc(u.name)}</span>
-                    <span class="search-dropdown-sub">${esc(u.major || 'Computer Science')} &bull; ${esc(u.studentId || '')}</span>
+                    <span class="search-dropdown-name">${escapeHtml(u.name)}</span>
+                    <span class="search-dropdown-sub">${escapeHtml(u.major || 'Computer Science')} &bull; ${escapeHtml(u.studentId || '')}</span>
                   </div>
                 </a>
               `;
             }).join('')}
-            <a href="${base}pages/friends.html?q=${encodeURIComponent(q)}" class="search-dropdown-footer">See all results for "${esc(q)}" &rarr;</a>
+            <a href="${base}pages/friends.html?q=${encodeURIComponent(q)}" class="search-dropdown-footer">See all results for "${escapeHtml(q)}" &rarr;</a>
           `;
         }
         searchDropdown.classList.remove('hidden');
-      });
-
-      document.addEventListener('click', (e) => {
-        if (!searchForm.contains(e.target)) {
-          searchDropdown.classList.add('hidden');
-        }
-      });
-
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-          searchDropdown.classList.add('hidden');
-        }
       });
     }
   }
@@ -308,22 +368,6 @@ function attachNavbarListeners(mountElement, base) {
       dropdownParent.classList.toggle('open');
       const expanded = dropdownParent.classList.contains('open');
       userBtn.setAttribute('aria-expanded', expanded);
-    });
-
-    // Close on click outside
-    document.addEventListener('click', (e) => {
-      if (!dropdownParent.contains(e.target)) {
-        dropdownParent.classList.remove('open');
-        userBtn.setAttribute('aria-expanded', 'false');
-      }
-    });
-
-    // Close on Escape
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && dropdownParent.classList.contains('open')) {
-        dropdownParent.classList.remove('open');
-        userBtn.setAttribute('aria-expanded', 'false');
-      }
     });
   }
 
