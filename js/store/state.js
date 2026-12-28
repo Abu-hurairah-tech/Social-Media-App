@@ -19,6 +19,7 @@ import {
   initialAdCampaigns,
   initialOrders
 } from './mockData.js';
+import { apiClient } from '../services/apiClient.js';
 
 export const STORAGE_KEY = 'ACADEMIC_SHOWCASE_STATE_V1';
 
@@ -48,6 +49,97 @@ export class StateManager {
   constructor() {
     this.subscribers = new Map();
     this.data = this.loadState();
+    this.backendConnected = false;
+    this.backendInfo = null;
+    this._syncInFlight = null;
+
+    if (apiClient && typeof apiClient.isBrowserSupported === 'function' && apiClient.isBrowserSupported()) {
+      this.syncFromBackend();
+    }
+  }
+
+  _syncApi(method, path, body) {
+    if (!this.backendConnected || !apiClient || !apiClient.isBrowserSupported()) return;
+    const currentUserId = this.data ? this.data.currentUserId : null;
+    try {
+      const p = apiClient.request(method, path, body, currentUserId);
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {});
+      }
+    } catch (e) {}
+  }
+
+  async syncFromBackend() {
+    if (!apiClient || typeof apiClient.isBrowserSupported !== 'function' || !apiClient.isBrowserSupported()) {
+      return false;
+    }
+    if (this._syncInFlight) return this._syncInFlight;
+
+    this._syncInFlight = (async () => {
+      try {
+        const health = await apiClient.checkHealth();
+        if (!health || health.status !== 'healthy') {
+          this.backendConnected = false;
+          this.backendInfo = null;
+          this.publish('backend:status', { connected: false, info: null });
+          return false;
+        }
+
+        this.backendConnected = true;
+        this.backendInfo = health;
+        this.publish('backend:status', { connected: true, info: health });
+
+        const snapshot = await apiClient.bootstrap(this.data.currentUserId);
+        if (!snapshot || !Array.isArray(snapshot.users)) {
+          return false;
+        }
+
+        const prevUserId = this.data.currentUserId;
+        let nextUserId = prevUserId;
+        if (nextUserId && !snapshot.users.some((u) => u.id === nextUserId)) {
+          nextUserId = snapshot.users[0] ? snapshot.users[0].id : null;
+        }
+
+        this.data = {
+          ...this.data,
+          currentUserId: nextUserId,
+          users: snapshot.users,
+          posts: Array.isArray(snapshot.posts) ? snapshot.posts : this.data.posts,
+          comments: Array.isArray(snapshot.comments) ? snapshot.comments : this.data.comments,
+          friendRequests: Array.isArray(snapshot.friendRequests) ? snapshot.friendRequests : this.data.friendRequests,
+          conversations: Array.isArray(snapshot.conversations) ? snapshot.conversations : this.data.conversations,
+          messages: Array.isArray(snapshot.messages) ? snapshot.messages : this.data.messages,
+          groups: Array.isArray(snapshot.groups) ? snapshot.groups : this.data.groups,
+          marketplace: Array.isArray(snapshot.marketplace) ? snapshot.marketplace : this.data.marketplace,
+          adCampaigns: Array.isArray(snapshot.adCampaigns) ? snapshot.adCampaigns : this.data.adCampaigns,
+          orders: Array.isArray(snapshot.orders) ? snapshot.orders : this.data.orders,
+          lastUpdated: snapshot.lastUpdated || new Date().toISOString()
+        };
+
+        this.saveState();
+
+        if (nextUserId && !apiClient.getToken()) {
+          await apiClient.ensureDemoToken(nextUserId);
+        }
+
+        this.publish('backend:synced', snapshot);
+        this.publish('posts:created', null);
+        this.publish('groups:updated', this.data.groups);
+        this.publish('marketplace:updated', this.data.marketplace);
+        this.publish('ads:updated', this.data.adCampaigns);
+        this.publish('orders:updated', this.data.orders);
+        this.publish('friendRequests:updated', this.getFriendRequests());
+        this.publish('conversations:updated', this.getConversations());
+        this.publish('user:updated', this.getCurrentUser());
+        return true;
+      } catch (e) {
+        return false;
+      } finally {
+        this._syncInFlight = null;
+      }
+    })();
+
+    return this._syncInFlight;
   }
 
   // ==========================================================================
@@ -137,6 +229,7 @@ export class StateManager {
   resetToSeedData() {
     const defaultState = this.getDefaultState();
     this.saveState(defaultState);
+    this._syncApi('POST', '/api/system/reset');
     this.publish('state:reset', this.data);
     return this.data;
   }
@@ -293,8 +386,86 @@ export class StateManager {
     return { success: true, message: 'Account registered successfully.', user: newUser, token };
   }
 
+  async loginAsync(emailOrStudentId, password) {
+    if (!emailOrStudentId || !password) {
+      return { success: false, message: 'Email or Student ID and password are required.' };
+    }
+
+    if (apiClient && apiClient.isBrowserSupported()) {
+      const health = this.backendConnected ? this.backendInfo : await apiClient.checkHealth();
+      if (health && health.status === 'healthy') {
+        this.backendConnected = true;
+        this.backendInfo = health;
+        const res = await apiClient.login(emailOrStudentId.trim(), password);
+        if (res && res.ok && res.data && res.data.success && res.data.user) {
+          if (res.data.token) apiClient.setToken(res.data.token);
+          const idx = this.data.users.findIndex((u) => u.id === res.data.user.id);
+          if (idx > -1) {
+            this.data.users[idx] = { ...this.data.users[idx], ...res.data.user };
+          } else {
+            this.data.users.push(res.data.user);
+          }
+          this.data.currentUserId = res.data.user.id;
+          this.saveState();
+          this.publish('backend:status', { connected: true, info: health });
+          this.publish('auth:login', res.data.user);
+          this.publish('auth:changed', res.data.user);
+          return res.data;
+        }
+        if (res && res.status === 401) {
+          return (res.data && res.data.message)
+            ? res.data
+            : { success: false, message: 'Invalid email/student ID or password.' };
+        }
+      }
+    }
+
+    return this.login(emailOrStudentId, password);
+  }
+
+  async registerAsync(userData) {
+    if (!userData || !userData.email || !userData.name || !userData.password) {
+      return { success: false, message: 'Name, email, and password are required.' };
+    }
+
+    if (apiClient && apiClient.isBrowserSupported()) {
+      const health = this.backendConnected ? this.backendInfo : await apiClient.checkHealth();
+      if (health && health.status === 'healthy') {
+        this.backendConnected = true;
+        this.backendInfo = health;
+        const res = await apiClient.register(userData);
+        if (res && res.ok && res.data && res.data.success && res.data.user) {
+          if (res.data.token) apiClient.setToken(res.data.token);
+          const idx = this.data.users.findIndex((u) => u.id === res.data.user.id);
+          if (idx > -1) {
+            this.data.users[idx] = { ...this.data.users[idx], ...res.data.user };
+          } else {
+            this.data.users.push(res.data.user);
+          }
+          this.data.currentUserId = res.data.user.id;
+          this.saveState();
+          this.publish('backend:status', { connected: true, info: health });
+          this.publish('users:created', res.data.user);
+          this.publish('auth:login', res.data.user);
+          this.publish('auth:changed', res.data.user);
+          return res.data;
+        }
+        if (res && (res.status === 400 || res.status === 409)) {
+          return (res.data && res.data.message)
+            ? res.data
+            : { success: false, message: 'An account with this email already exists.' };
+        }
+      }
+    }
+
+    return this.register(userData);
+  }
+
   logout() {
     this.data.currentUserId = null;
+    if (apiClient && typeof apiClient.clearToken === 'function') {
+      apiClient.clearToken();
+    }
     this.saveState();
     this.publish('auth:logout', null);
     this.publish('auth:changed', null);
@@ -310,6 +481,7 @@ export class StateManager {
       id: userId // Ensure ID is immutable
     };
     this.saveState();
+    this._syncApi('PUT', `/api/users/${encodeURIComponent(userId)}`, updates);
     this.publish('user:updated', this.data.users[index]);
     if (this.data.currentUserId === userId) {
       this.publish('auth:changed', this.data.users[index]);
@@ -374,6 +546,7 @@ export class StateManager {
 
     this.data.posts.unshift(newPost);
     this.saveState();
+    this._syncApi('POST', '/api/posts', newPost);
     this.publish('posts:created', newPost);
     this.publish('state:posts', this.data.posts);
     this.publish('posts:updated', this.data.posts);
@@ -390,6 +563,7 @@ export class StateManager {
     }
 
     this.saveState();
+    this._syncApi('DELETE', `/api/posts/${encodeURIComponent(postId)}`);
     this.publish('posts:deleted', { postId });
     this.publish('state:posts', this.data.posts);
     this.publish('posts:updated', this.data.posts);
@@ -429,6 +603,7 @@ export class StateManager {
     }
 
     this.saveState();
+    this._syncApi('POST', `/api/posts/${encodeURIComponent(postId)}/reactions`, { reactionType, userId: currentUserId });
     this.publish('reaction:toggled', { postId, reactionType, reactions: post.reactions });
     this.publish('state:posts', this.data.posts);
     this.publish('posts:updated', this.data.posts);
@@ -468,6 +643,13 @@ export class StateManager {
     post.commentsCount = (post.commentsCount || 0) + 1;
 
     this.saveState();
+    this._syncApi('POST', `/api/posts/${encodeURIComponent(postId)}/comments`, {
+      id: newComment.id,
+      authorId: newComment.authorId,
+      text: newComment.text,
+      parentCommentId: newComment.parentCommentId,
+      parentId: newComment.parentId
+    });
     this.publish('comments:created', newComment);
     this.publish('state:posts', this.data.posts);
     this.publish('posts:updated', this.data.posts);
@@ -531,6 +713,11 @@ export class StateManager {
     }
 
     this.saveState();
+    this._syncApi('POST', `/api/posts/${encodeURIComponent(postId)}/share`, {
+      ...options,
+      authorId: currentUserId,
+      newPostId: newPost ? newPost.id : null
+    });
     this.publish('posts:shared', { postId, options, post, newPost });
     this.publish('state:posts', this.data.posts);
     this.publish('posts:updated', this.data.posts);
@@ -595,6 +782,11 @@ export class StateManager {
 
     this.data.friendRequests.push(newRequest);
     this.saveState();
+    this._syncApi('POST', '/api/friends/requests', {
+      id: newRequest.id,
+      senderId: currentUserId,
+      targetUserId
+    });
     this.publish('friendRequests:updated', this.getFriendRequests());
     return true;
   }
@@ -619,6 +811,7 @@ export class StateManager {
     }
 
     this.saveState();
+    this._syncApi('POST', `/api/friends/requests/${encodeURIComponent(requestId)}/respond`, { action });
     this.publish('friendRequests:updated', this.getFriendRequests());
     this.publish('friends:updated', { senderId: req.senderId, receiverId: req.receiverId, action });
     return true;
@@ -662,6 +855,7 @@ export class StateManager {
     }
 
     this.saveState();
+    this._syncApi('DELETE', `/api/friends/${encodeURIComponent(targetUserId)}`);
     this.publish('friends:updated', { senderId: currentUserId, receiverId: targetUserId, action: 'remove' });
     return true;
   }
@@ -706,6 +900,11 @@ export class StateManager {
     conversation.lastMessageTimestamp = now;
 
     this.saveState();
+    this._syncApi('POST', `/api/chat/conversations/${encodeURIComponent(roomId)}/messages`, {
+      id: newMsg.id,
+      senderId: currentUserId,
+      text: cleanText
+    });
     this.publish('messages:sent', newMsg);
     this.publish('MESSAGE_SENT', newMsg);
     this.publish('conversations:updated', this.getConversations());
@@ -734,6 +933,11 @@ export class StateManager {
     conversation.lastMessageTimestamp = now;
 
     this.saveState();
+    this._syncApi('POST', `/api/chat/conversations/${encodeURIComponent(roomId)}/messages`, {
+      id: replyMsg.id,
+      senderId,
+      text: cleanText
+    });
     this.publish('messages:sent', replyMsg);
     this.publish('MESSAGE_SENT', replyMsg);
     this.publish('conversations:updated', this.getConversations());
@@ -768,6 +972,11 @@ export class StateManager {
       };
       this.data.conversations.unshift(room);
       this.saveState();
+      this._syncApi('POST', '/api/chat/conversations', {
+        id: room.id,
+        targetUserId,
+        currentUserId
+      });
       this.publish('conversations:updated', this.getConversations());
     }
     return room;
@@ -779,6 +988,7 @@ export class StateManager {
     if (conversation.unreadCount !== 0) {
       conversation.unreadCount = 0;
       this.saveState();
+      this._syncApi('POST', `/api/chat/conversations/${encodeURIComponent(roomId)}/read`);
       this.publish('conversations:updated', this.getConversations());
     }
     return true;
@@ -817,6 +1027,7 @@ export class StateManager {
 
     this.data.groups.push(newGroup);
     this.saveState();
+    this._syncApi('POST', '/api/groups', newGroup);
     this.publish('groups:created', newGroup);
     this.publish('groups:updated', this.data.groups);
     return newGroup;
@@ -836,6 +1047,7 @@ export class StateManager {
     }
 
     this.saveState();
+    this._syncApi('POST', `/api/groups/${encodeURIComponent(groupId)}/membership`);
     this.publish('groups:updated', this.data.groups);
     return true;
   }
@@ -873,6 +1085,7 @@ export class StateManager {
 
     this.data.marketplace.unshift(newItem);
     this.saveState();
+    this._syncApi('POST', '/api/marketplace', newItem);
     this.publish('marketplace:created', newItem);
     this.publish('marketplace:updated', this.data.marketplace);
     this.publish('MARKETPLACE_UPDATED', this.data.marketplace);
@@ -886,6 +1099,7 @@ export class StateManager {
     item.status = status;
     item.isSold = status === 'sold';
     this.saveState();
+    this._syncApi('PATCH', `/api/marketplace/${encodeURIComponent(itemId)}/status`, { status });
     this.publish('marketplace:updated', this.data.marketplace);
     this.publish('MARKETPLACE_UPDATED', this.data.marketplace);
     return item;
@@ -931,6 +1145,7 @@ export class StateManager {
 
     this.data.adCampaigns.unshift(newCampaign);
     this.saveState();
+    this._syncApi('POST', '/api/ads', newCampaign);
     this.publish('ads:created', newCampaign);
     this.publish('ads:updated', this.data.adCampaigns);
     return newCampaign;
@@ -945,6 +1160,7 @@ export class StateManager {
     if (!ad) return null;
     ad.impressions = (ad.impressions || 0) + 1;
     this.saveState();
+    this._syncApi('POST', `/api/ads/${encodeURIComponent(adId)}/impression`);
     this.publish('ads:updated', this.data.adCampaigns);
     return ad;
   }
@@ -955,6 +1171,7 @@ export class StateManager {
     ad.clicks = (ad.clicks || 0) + 1;
     ad.budgetSpent = Math.min(ad.budgetTotal || 100, Number(((ad.budgetSpent || 0) + 0.35).toFixed(2)));
     this.saveState();
+    this._syncApi('POST', `/api/ads/${encodeURIComponent(adId)}/click`);
     this.publish('ads:updated', this.data.adCampaigns);
     return ad;
   }
@@ -1018,6 +1235,7 @@ export class StateManager {
 
     this.data.orders.unshift(newOrder);
     this.saveState();
+    this._syncApi('POST', '/api/orders', newOrder);
     this.publish('orders:created', newOrder);
     this.publish('orders:updated', this.data.orders);
     this.publish('ORDER_COMPLETED', newOrder);
