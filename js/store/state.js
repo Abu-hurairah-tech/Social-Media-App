@@ -380,6 +380,22 @@ export class StateManager {
     return newPost;
   }
 
+  deletePost(postId) {
+    const idx = this.data.posts.findIndex((p) => p.id === postId);
+    if (idx === -1) return false;
+
+    this.data.posts.splice(idx, 1);
+    if (Array.isArray(this.data.comments)) {
+      this.data.comments = this.data.comments.filter((c) => c.postId !== postId);
+    }
+
+    this.saveState();
+    this.publish('posts:deleted', { postId });
+    this.publish('state:posts', this.data.posts);
+    this.publish('posts:updated', this.data.posts);
+    return true;
+  }
+
   toggleReaction(postId, reactionType = 'like') {
     const ALLOWED_REACTIONS = ['like', 'heart', 'celebrate', 'idea', 'thinking'];
     if (!ALLOWED_REACTIONS.includes(reactionType)) {
@@ -694,6 +710,34 @@ export class StateManager {
     this.publish('MESSAGE_SENT', newMsg);
     this.publish('conversations:updated', this.getConversations());
     return newMsg;
+  }
+
+  receivePeerMessage(roomId, senderId, text) {
+    const cleanText = String(text || '').trim();
+    if (!cleanText) return null;
+
+    const conversation = this.data.conversations.find((c) => c.id === roomId);
+    if (!conversation) return null;
+
+    const now = new Date().toISOString();
+    const replyMsg = {
+      id: 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 7),
+      conversationId: roomId,
+      senderId,
+      text: cleanText,
+      timestamp: now
+    };
+
+    this.data.messages.push(replyMsg);
+    conversation.lastMessage = cleanText;
+    conversation.lastMessageSnippet = cleanText;
+    conversation.lastMessageTimestamp = now;
+
+    this.saveState();
+    this.publish('messages:sent', replyMsg);
+    this.publish('MESSAGE_SENT', replyMsg);
+    this.publish('conversations:updated', this.getConversations());
+    return replyMsg;
   }
 
   startOrGetConversation(targetUserId) {

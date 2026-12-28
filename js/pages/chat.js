@@ -31,16 +31,23 @@ export function initChatPage() {
     state.setCurrentUser(state.data.users[0].id);
   }
 
-  // Handle ?userId= / ?peer= / ?roomId= query params
+  // Handle ?userId= / ?peer= / ?roomId= / ?convId= query params
   const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const targetUserId = params ? (params.get('userId') || params.get('peer')) : null;
-  const targetRoomId = params ? params.get('roomId') : null;
+  const targetRoomId = params ? (params.get('roomId') || params.get('convId')) : null;
 
-  if (targetUserId && typeof state.startOrGetConversation === 'function') {
+  if (targetRoomId && state.getConversations().some((c) => c.id === targetRoomId)) {
+    activeRoomId = targetRoomId;
+    openMobileThread();
+  } else if (targetUserId && typeof state.startOrGetConversation === 'function') {
     const room = state.startOrGetConversation(targetUserId);
-    if (room) activeRoomId = room.id;
+    if (room) {
+      activeRoomId = room.id;
+      openMobileThread();
+    }
   } else if (targetRoomId) {
     activeRoomId = targetRoomId;
+    openMobileThread();
   }
 
   const conversations = state.getConversations();
@@ -320,19 +327,6 @@ function triggerSimulatedReply(roomId, userText) {
       replyText = `Count me in! Let's meet at the Science Center Study Commons at 3 PM.`;
     }
 
-    const now = new Date().toISOString();
-    const replyMsg = {
-      id: 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 6),
-      conversationId: roomId,
-      senderId: peer.id,
-      text: replyText,
-      timestamp: now
-    };
-    state.data.messages.push(replyMsg);
-    room.lastMessage = replyText;
-    room.lastMessageSnippet = replyText;
-    room.lastMessageTimestamp = now;
-    state.saveState();
-    renderChatUI();
+    state.receivePeerMessage(roomId, peer.id, replyText);
   }, 750);
 }

@@ -156,7 +156,7 @@ function openProductDetailModal(itemId) {
         if (typeof state.startOrGetConversation === 'function') {
           const conv = state.startOrGetConversation(item.sellerId);
           m.close();
-          window.location.href = conv ? `chat.html?convId=${encodeURIComponent(conv.id)}` : 'chat.html';
+          window.location.href = conv ? `chat.html?roomId=${encodeURIComponent(conv.id)}&userId=${encodeURIComponent(item.sellerId)}` : 'chat.html';
         } else {
           m.close();
           window.location.href = 'chat.html';

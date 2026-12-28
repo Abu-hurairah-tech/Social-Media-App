@@ -6,12 +6,31 @@
 import { state } from '../store/state.js';
 import { getBasePath } from './navbar.js';
 
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function resolveAsset(path, base = '') {
+  if (!path) return `${base}assets/images/avatar-1.svg`;
+  if (/^(https?:|data:|\/|\.\.)/i.test(path)) return path;
+  return `${base}${path}`;
+}
+
 export function renderSidebar(mountElement, options = {}) {
   if (!mountElement) return;
 
   const base = options.basePath !== undefined ? options.basePath : getBasePath();
   const activePage = options.activePage || 'feed';
   const currentUser = state.getCurrentUser();
+  const safeName = escapeHtml(currentUser ? currentUser.name : 'Student Scholar');
+  const safeMajor = escapeHtml(currentUser ? currentUser.major : 'Computer Science');
+  const safeAvatar = escapeHtml(resolveAsset(currentUser ? currentUser.avatar : '', base));
 
   mountElement.innerHTML = `
     <nav class="sidebar-nav" aria-label="Main Navigation">
@@ -19,11 +38,11 @@ export function renderSidebar(mountElement, options = {}) {
       <div class="sidebar-drawer-header show-mobile">
         <div class="flex items-center gap-2">
           <span class="avatar avatar-sm">
-            <img src="${base}${currentUser ? currentUser.avatar : 'assets/images/avatar-1.svg'}" alt="${currentUser ? currentUser.name : 'User'}" />
+            <img src="${safeAvatar}" alt="${safeName}" />
           </span>
           <div class="flex flex-col">
-            <strong class="font-sm">${currentUser ? currentUser.name : 'Student Scholar'}</strong>
-            <span class="font-xs text-muted">${currentUser ? currentUser.major : 'Computer Science'}</span>
+            <strong class="font-sm">${safeName}</strong>
+            <span class="font-xs text-muted">${safeMajor}</span>
           </div>
         </div>
         <button class="btn btn-ghost btn-icon-sm" id="sidebarCloseBtn" aria-label="Close Navigation Drawer">
