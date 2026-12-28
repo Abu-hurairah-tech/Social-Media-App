@@ -8,7 +8,7 @@
  * and populates campus widgets (deadlines, study groups, sponsored ads, peers).
  */
 
-import { renderNavbar } from '../components/navbar.js';
+import { renderNavbar, initTheme } from '../components/navbar.js';
 import { renderSidebar, renderMobileBottomNav } from '../components/sidebar.js';
 import { openModal as createModal, openModal } from '../components/modal.js';
 import { renderPostCard } from '../components/postCard.js';
@@ -16,6 +16,7 @@ import { state } from '../store/state.js';
 
 let currentFilter = 'all';
 let attachedMedia = null;
+const impressedAdIds = new Set();
 
 /**
  * Initializes page after DOM content is fully loaded
@@ -28,6 +29,8 @@ document.addEventListener('DOMContentLoaded', () => {
  * Main initialization routine
  */
 export function initFeedPage() {
+  initTheme();
+
   // 1. Mount Global Navigation Bar & Sidebar
   const navbarMount = document.getElementById('navbarMount');
   if (navbarMount) {
@@ -63,6 +66,7 @@ export function initFeedPage() {
   const filterParam = urlParams ? urlParams.get('filter') : null;
   if (filterParam) {
     currentFilter = filterParam;
+    updateFilterTabsUI(currentFilter);
   }
 
   // 5. Initial Feed Stream Rendering
@@ -207,7 +211,8 @@ export function renderFeed() {
           </a>
         </div>
       `;
-      if (typeof state.recordAdImpression === 'function') {
+      if (typeof state.recordAdImpression === 'function' && !impressedAdIds.has(inlineAd.id)) {
+        impressedAdIds.add(inlineAd.id);
         state.recordAdImpression(inlineAd.id);
       }
       const ctaLink = adEl.querySelector('.js-inline-ad-cta');
@@ -319,9 +324,6 @@ function setupComposerListeners() {
         attachedMedia = null;
         if (codeSnippetContainer) codeSnippetContainer.classList.add('hidden');
         if (mediaPreviewContainer) mediaPreviewContainer.classList.add('hidden');
-
-        // Refresh feed view
-        renderFeed();
       } catch (err) {
         console.error('Post creation failed:', err);
       }
@@ -368,16 +370,18 @@ function setupStateSubscriptions() {
     renderFeed();
   });
 
-  state.subscribe('posts:updated', () => {
+  state.subscribe('posts:deleted', () => {
     renderFeed();
   });
 
-  state.subscribe('state:posts', () => {
-    renderFeed();
+  state.subscribe('posts:shared', (payload) => {
+    if (payload && payload.newPost) {
+      renderFeed();
+    }
   });
 
   state.subscribe('reaction:toggled', () => {
-    // Post reactions update directly inside postCard component, but keep feed synchronized
+    // Post reactions update directly inside postCard component without collapsing open threads
   });
 
   state.subscribe('auth:changed', (newUser) => {
@@ -461,7 +465,8 @@ function renderSponsoredWidget() {
         ctaLink: 'pages/ads-manager.html'
       };
 
-  if (activeAd.id && typeof state.recordAdImpression === 'function') {
+  if (activeAd.id && typeof state.recordAdImpression === 'function' && !impressedAdIds.has(activeAd.id)) {
+    impressedAdIds.add(activeAd.id);
     state.recordAdImpression(activeAd.id);
   }
 

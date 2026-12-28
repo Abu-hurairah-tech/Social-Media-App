@@ -609,15 +609,17 @@ function setupQuickPostForm() {
     });
 
     form.reset();
-    renderAllProfileSections();
   });
 }
 
 function setupStateSubscriptions() {
   state.subscribe('user:updated', () => renderAllProfileSections());
   state.subscribe('posts:created', () => renderAllProfileSections());
-  state.subscribe('posts:updated', () => {
-    if (activeTab === 'timeline') renderTimelineTab(getTargetUser());
+  state.subscribe('posts:deleted', () => renderAllProfileSections());
+  state.subscribe('posts:shared', (payload) => {
+    if (payload && payload.newPost) {
+      renderAllProfileSections();
+    }
   });
   state.subscribe('friends:updated', () => renderAllProfileSections());
 }

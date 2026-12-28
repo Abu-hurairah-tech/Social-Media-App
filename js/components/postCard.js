@@ -14,6 +14,24 @@ import { getBasePath } from './navbar.js';
 
 export const createModal = openModal;
 
+let globalPopoverListenerAttached = false;
+
+function ensureGlobalPopoverListener() {
+  if (globalPopoverListenerAttached) return;
+  if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+  globalPopoverListenerAttached = true;
+
+  document.addEventListener('click', (e) => {
+    if (typeof document.querySelectorAll !== 'function') return;
+    document.querySelectorAll('.reaction-picker-popover:not(.hidden)').forEach((popover) => {
+      const tray = popover.closest('.post-action-tray');
+      if (!tray || !tray.contains(e.target)) {
+        popover.classList.add('hidden');
+      }
+    });
+  });
+}
+
 /**
  * Resolves relative asset paths when rendered from subdirectories (e.g. pages/)
  * @param {string} relPath
@@ -175,6 +193,26 @@ export function renderPostCard(post, options = {}) {
        </div>`
     : '';
 
+  // Shared / quoted original post embed rendering
+  let sharedEmbedHtml = '';
+  if (post.originalPost && typeof post.originalPost === 'object') {
+    const orig = post.originalPost;
+    const origAuthor = orig.authorId ? state.getUserById(orig.authorId) : null;
+    const origCourseClass = getCourseCategoryBadgeClass(orig.courseCode || 'GEN101');
+    const origContent = String(orig.content || '');
+    const snippet = origContent.length > 260 ? `${origContent.slice(0, 260)}…` : origContent;
+    sharedEmbedHtml = `
+      <div class="shared-post-embed" data-original-post-id="${escapeHtml(orig.id || '')}">
+        <div class="shared-post-embed-header">
+          <span class="badge badge-course ${origCourseClass} badge-xs">${escapeHtml(orig.courseCode || 'Coursework')}</span>
+          <span class="font-xs text-muted">Originally shared by <strong>${escapeHtml(origAuthor ? origAuthor.name : 'Student Scholar')}</strong></span>
+        </div>
+        ${orig.title ? `<h4 class="shared-post-embed-title">${escapeHtml(orig.title)}</h4>` : ''}
+        ${snippet ? `<p class="shared-post-embed-text">${escapeHtml(snippet)}</p>` : ''}
+      </div>
+    `;
+  }
+
   // Reaction chip icons
   const reactionChipsHtml = `
     <div class="post-reaction-chips">
@@ -226,6 +264,7 @@ export function renderPostCard(post, options = {}) {
       <p class="post-text">${escapeHtml(post.content)}</p>
       ${codeSnippetHtml}
       ${mediaHtml}
+      ${sharedEmbedHtml}
       ${tagsHtml}
     </div>
 
@@ -327,6 +366,64 @@ function attachPostCardListeners(card, post, base = '') {
   const commentInput = card.querySelector(`#commentInput-${post.id}`);
   const commentsList = card.querySelector(`#commentsList-${post.id}`);
   const shareBtn = card.querySelector(`#btnShare-${post.id}`);
+  const optionsBtn = card.querySelector('.btn-post-options');
+
+  // 0. Post Options Menu Modal (View Profile, Copy Link, Delete Own Post)
+  if (optionsBtn) {
+    optionsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const currentUser = state.getCurrentUser();
+      const author = state.getUserById(post.authorId) || { id: post.authorId || 'u1', name: 'Student Scholar' };
+      const isOwner = Boolean(currentUser && post.authorId === currentUser.id);
+      const postUrl = typeof window !== 'undefined' && window.location
+        ? `${window.location.origin}${window.location.pathname}#post-${post.id}`
+        : `https://showcase.university.edu/feed#post-${post.id}`;
+
+      const body = document.createElement('div');
+      body.className = 'flex flex-col gap-2';
+      body.innerHTML = `
+        <a href="${escapeHtml(base)}pages/profile.html?userId=${encodeURIComponent(author.id)}" class="btn btn-outline btn-block">
+          View ${escapeHtml(author.name)}'s Profile
+        </a>
+        <button type="button" class="btn btn-secondary btn-block" id="btnOptionCopyLink">
+          Copy Direct Showcase Link
+        </button>
+        ${isOwner ? `<button type="button" class="btn btn-danger btn-block" id="btnOptionDeletePost">Delete Post</button>` : ''}
+        <p class="font-xs text-success text-center hidden mt-1" id="optionCopyFeedback">Link copied to clipboard!</p>
+      `;
+
+      const modal = createModal({
+        title: 'Post Options',
+        content: body,
+        size: 'sm',
+        footerButtons: [
+          { label: 'Close', className: 'btn btn-ghost', onClick: (m) => m.close() }
+        ]
+      });
+
+      const copyOptBtn = body.querySelector('#btnOptionCopyLink');
+      const copyFb = body.querySelector('#optionCopyFeedback');
+      if (copyOptBtn) {
+        copyOptBtn.addEventListener('click', () => {
+          if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(postUrl).catch(() => {});
+          }
+          if (copyFb) copyFb.classList.remove('hidden');
+        });
+      }
+
+      const deleteOptBtn = body.querySelector('#btnOptionDeletePost');
+      if (deleteOptBtn) {
+        deleteOptBtn.addEventListener('click', () => {
+          state.deletePost(post.id);
+          modal.close();
+          if (card && card.parentNode) {
+            card.parentNode.removeChild(card);
+          }
+        });
+      }
+    });
+  }
 
   // 1. Reactions Toggle & Multi-Reactions Popover
   if (reactionBtn && popover) {
@@ -380,12 +477,8 @@ function attachPostCardListeners(card, post, base = '') {
       });
     });
 
-    // Close popover when clicking anywhere else
-    document.addEventListener('click', (e) => {
-      if (!card.contains(e.target)) {
-        popover.classList.add('hidden');
-      }
-    });
+    // Close popovers via single delegated module-level click listener
+    ensureGlobalPopoverListener();
   }
 
   // 2. Threaded Nested Comments Rendering & Handlers

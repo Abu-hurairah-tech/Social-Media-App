@@ -586,3 +586,64 @@ textarea.form-control {
   .modal-footer { padding: var(--space-3) var(--space-4); }
   .modal-footer .btn { flex: 1 1 auto; min-height: 44px; justify-content: center; }
 }
+
+/* ==========================================================================
+   Global Component Additions (Success Button, Avatar Fallback, Shared Embed)
+   ========================================================================== */
+.btn-success {
+  background-color: var(--color-success);
+  color: #ffffff;
+}
+
+.btn-success:hover {
+  background-color: var(--color-success);
+  filter: brightness(0.92);
+  color: #ffffff;
+}
+
+.avatar-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-xs);
+  user-select: none;
+}
+
+.shared-post-embed {
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.shared-post-embed-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.shared-post-embed-title {
+  margin: 0;
+  font-size: var(--font-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+.shared-post-embed-text {
+  margin: 0;
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
