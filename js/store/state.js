@@ -52,6 +52,7 @@ export class StateManager {
     this.backendConnected = false;
     this.backendInfo = null;
     this._syncInFlight = null;
+    this._syncQueue = Promise.resolve();
 
     if (apiClient && typeof apiClient.isBrowserSupported === 'function' && apiClient.isBrowserSupported()) {
       this.syncFromBackend();
@@ -62,10 +63,9 @@ export class StateManager {
     if (!this.backendConnected || !apiClient || !apiClient.isBrowserSupported()) return;
     const currentUserId = this.data ? this.data.currentUserId : null;
     try {
-      const p = apiClient.request(method, path, body, currentUserId);
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => {});
-      }
+      this._syncQueue = this._syncQueue
+        .then(() => apiClient.request(method, path, body, currentUserId))
+        .catch(() => {});
     } catch (e) {}
   }
 
@@ -118,7 +118,7 @@ export class StateManager {
 
         this.saveState();
 
-        if (nextUserId && !apiClient.getToken()) {
+        if (nextUserId) {
           await apiClient.ensureDemoToken(nextUserId);
         }
 
@@ -294,8 +294,21 @@ export class StateManager {
 
   setCurrentUser(userOrId) {
     const userId = typeof userOrId === 'object' && userOrId !== null ? userOrId.id : userOrId;
-    this.data.currentUserId = userId || null;
+    const nextId = userId || null;
+    this.data.currentUserId = nextId;
+    if (apiClient && typeof apiClient.getTokenUserId === 'function') {
+      const tokenOwner = apiClient.getTokenUserId();
+      if (tokenOwner && nextId && String(tokenOwner) !== String(nextId)) {
+        apiClient.clearToken();
+      } else if (!nextId) {
+        apiClient.clearToken();
+      }
+    }
     this.saveState();
+    if (this.backendConnected && nextId && apiClient && typeof apiClient.ensureDemoToken === 'function') {
+      const p = apiClient.ensureDemoToken(nextId);
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
     this.publish('auth:changed', this.getCurrentUser());
   }
 
@@ -325,7 +338,17 @@ export class StateManager {
     }
 
     this.data.currentUserId = user.id;
+    if (apiClient && typeof apiClient.getTokenUserId === 'function') {
+      const tokenOwner = apiClient.getTokenUserId();
+      if (tokenOwner && String(tokenOwner) !== String(user.id)) {
+        apiClient.clearToken();
+      }
+    }
     this.saveState();
+    if (this.backendConnected && apiClient && typeof apiClient.ensureDemoToken === 'function') {
+      const p = apiClient.ensureDemoToken(user.id);
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
     this.publish('auth:login', user);
     this.publish('auth:changed', user);
     const token = `jwt_mock_${user.id}_${Date.now()}`;
@@ -378,6 +401,9 @@ export class StateManager {
 
     this.data.users.push(newUser);
     this.data.currentUserId = newUser.id;
+    if (apiClient && typeof apiClient.clearToken === 'function') {
+      apiClient.clearToken();
+    }
     this.saveState();
     this.publish('users:created', newUser);
     this.publish('auth:login', newUser);
@@ -398,7 +424,7 @@ export class StateManager {
         this.backendInfo = health;
         const res = await apiClient.login(emailOrStudentId.trim(), password);
         if (res && res.ok && res.data && res.data.success && res.data.user) {
-          if (res.data.token) apiClient.setToken(res.data.token);
+          if (res.data.token) apiClient.setToken(res.data.token, res.data.user.id);
           const idx = this.data.users.findIndex((u) => u.id === res.data.user.id);
           if (idx > -1) {
             this.data.users[idx] = { ...this.data.users[idx], ...res.data.user };
@@ -435,7 +461,7 @@ export class StateManager {
         this.backendInfo = health;
         const res = await apiClient.register(userData);
         if (res && res.ok && res.data && res.data.success && res.data.user) {
-          if (res.data.token) apiClient.setToken(res.data.token);
+          if (res.data.token) apiClient.setToken(res.data.token, res.data.user.id);
           const idx = this.data.users.findIndex((u) => u.id === res.data.user.id);
           if (idx > -1) {
             this.data.users[idx] = { ...this.data.users[idx], ...res.data.user };

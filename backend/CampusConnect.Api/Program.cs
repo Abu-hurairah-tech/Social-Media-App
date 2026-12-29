@@ -6,6 +6,11 @@ using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = 2 * 1024 * 1024; // 2 MB cap
+});
+
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
@@ -43,7 +48,10 @@ using (var scope = app.Services.CreateScope())
     await store.InitializeAsync();
 }
 
+app.UseMiddleware<GlobalExceptionMiddleware>();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseCors("CampusCors");
+app.UseMiddleware<StaticAssetBoundaryMiddleware>();
 
 // Locate repository root containing index.html and pages/ so Kestrel serves the frontend seamlessly
 var frontendRoot = LocateFrontendRoot(app.Environment.ContentRootPath);

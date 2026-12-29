@@ -178,9 +178,9 @@ public static class SeedDataFactory
             },
             Conversations = new List<ConversationEntity>
             {
-                new() { Id = "room1", Type = "direct", Participants = new() { "u1", "u2" }, Name = "Elena Rostova", LastMessage = "I uploaded the revised TensorRT inference benchmark charts.", LastMessageSnippet = "I uploaded the revised TensorRT inference benchmark charts.", LastMessageTimestamp = "2026-11-04T16:20:00Z", UnreadCount = 1 },
-                new() { Id = "room2", Type = "direct", Participants = new() { "u1", "u3" }, Name = "Marcus Vance", LastMessage = "Check out the mobile drawer animation on Safari!", LastMessageSnippet = "Check out the mobile drawer animation on Safari!", LastMessageTimestamp = "2026-11-04T15:45:00Z", UnreadCount = 0 },
-                new() { Id = "room3", Type = "direct", Participants = new() { "u1", "u4" }, Name = "Priya Sharma", LastMessage = "Do you have the link to the bioinformatics cluster queue?", LastMessageSnippet = "Do you have the link to the bioinformatics cluster queue?", LastMessageTimestamp = "2026-11-04T13:10:00Z", UnreadCount = 0 }
+                new() { Id = "room1", Type = "direct", Participants = new() { "u1", "u2" }, Name = "Elena Rostova", LastMessage = "I uploaded the revised TensorRT inference benchmark charts.", LastMessageSnippet = "I uploaded the revised TensorRT inference benchmark charts.", LastMessageTimestamp = "2026-11-04T16:20:00Z", UnreadCount = 1, UnreadByUser = new() { ["u1"] = 1, ["u2"] = 0 } },
+                new() { Id = "room2", Type = "direct", Participants = new() { "u1", "u3" }, Name = "Marcus Vance", LastMessage = "Check out the mobile drawer animation on Safari!", LastMessageSnippet = "Check out the mobile drawer animation on Safari!", LastMessageTimestamp = "2026-11-04T15:45:00Z", UnreadCount = 0, UnreadByUser = new() { ["u1"] = 0, ["u3"] = 0 } },
+                new() { Id = "room3", Type = "direct", Participants = new() { "u1", "u4" }, Name = "Priya Sharma", LastMessage = "Do you have the link to the bioinformatics cluster queue?", LastMessageSnippet = "Do you have the link to the bioinformatics cluster queue?", LastMessageTimestamp = "2026-11-04T13:10:00Z", UnreadCount = 0, UnreadByUser = new() { ["u1"] = 0, ["u4"] = 0 } }
             },
             Messages = new List<MessageEntity>
             {

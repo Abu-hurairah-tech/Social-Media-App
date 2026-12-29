@@ -205,6 +205,47 @@ public sealed class UpdateItemStatusRequest
     public string? Status { get; set; }
 }
 
+public sealed class ChangePasswordRequest
+{
+    public string? CurrentPassword { get; set; }
+    public string? NewPassword { get; set; }
+}
+
+public sealed class UpdatePostRequest
+{
+    public string? Title { get; set; }
+    public string? CourseCode { get; set; }
+    public List<string>? Tags { get; set; }
+    public string? Content { get; set; }
+    public string? Media { get; set; }
+    public string? CodeSnippet { get; set; }
+}
+
+public sealed class UpdateGroupRequest
+{
+    public string? Name { get; set; }
+    public string? Code { get; set; }
+    public string? Category { get; set; }
+    public string? Description { get; set; }
+    public string? Banner { get; set; }
+}
+
+public sealed class UpdateMarketplaceItemRequest
+{
+    public string? Title { get; set; }
+    public string? Category { get; set; }
+    public double? Price { get; set; }
+    public string? Condition { get; set; }
+    public string? CourseCode { get; set; }
+    public string? Description { get; set; }
+    public string? Image { get; set; }
+}
+
+public sealed class UpdateAdStatusRequest
+{
+    public string? Status { get; set; }
+}
+
 public sealed class CreateAdCampaignRequest
 {
     public string? Id { get; set; }

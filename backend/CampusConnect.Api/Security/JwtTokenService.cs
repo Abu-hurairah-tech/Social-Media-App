@@ -17,6 +17,10 @@ public sealed class JwtTokenService
     {
         var secret = configuration["Jwt:Secret"] ?? "CampusConnect-Fallback-HS256-Key-2026-DoNotUseInProd-123456";
         _secretBytes = Encoding.UTF8.GetBytes(secret);
+        if (_secretBytes.Length < 32)
+        {
+            throw new InvalidOperationException("JWT secret must be at least 32 bytes for HS256 signing.");
+        }
         _issuer = configuration["Jwt:Issuer"] ?? "CampusConnect.Api";
         _audience = configuration["Jwt:Audience"] ?? "CampusConnect.Client";
         _expiryHours = int.TryParse(configuration["Jwt:ExpiryHours"], out var hrs) && hrs > 0 ? hrs : 72;
@@ -35,12 +39,14 @@ public sealed class JwtTokenService
 
         var payload = new Dictionary<string, object>
         {
+            ["jti"] = Guid.NewGuid().ToString("N"),
             ["sub"] = user.Id,
             ["email"] = user.Email,
             ["name"] = user.Name,
             ["studentId"] = user.StudentId,
             ["iss"] = _issuer,
             ["aud"] = _audience,
+            ["nbf"] = now - 60,
             ["iat"] = now,
             ["exp"] = exp
         };
@@ -82,9 +88,16 @@ public sealed class JwtTokenService
             using var doc = JsonDocument.Parse(payloadJson);
             var root = doc.RootElement;
 
+            var nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (root.TryGetProperty("exp", out var expEl) && expEl.TryGetInt64(out var expUnix))
             {
-                if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= expUnix)
+                if (nowUnix >= expUnix)
+                    return null;
+            }
+
+            if (root.TryGetProperty("nbf", out var nbfEl) && nbfEl.TryGetInt64(out var nbfUnix))
+            {
+                if (nowUnix + 60 < nbfUnix)
                     return null;
             }
 

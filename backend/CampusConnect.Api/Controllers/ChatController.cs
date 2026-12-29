@@ -19,11 +19,12 @@ public sealed class ChatController : ControllerBase
     [HttpGet("conversations")]
     public async Task<IActionResult> GetConversations([FromQuery] string? userId)
     {
-        var currentUserId = !string.IsNullOrWhiteSpace(userId) ? userId.Trim() : HttpContext.GetCurrentUserId();
+        var currentUserId = !string.IsNullOrWhiteSpace(userId) ? userId.Trim() : HttpContext.ResolveActorUserId();
         var rooms = await _store.ReadAsync(db =>
             db.Conversations
                 .Where(c => c.Participants.Contains(currentUserId))
                 .OrderByDescending(c => c.LastMessageTimestamp)
+                .Select(c => c.CloneForUser(currentUserId))
                 .ToList());
 
         return Ok(rooms);
@@ -32,27 +33,34 @@ public sealed class ChatController : ControllerBase
     [HttpPost("conversations")]
     public async Task<IActionResult> StartOrGetConversation([FromBody] StartConversationRequest request)
     {
-        var currentUserId = !string.IsNullOrWhiteSpace(request.CurrentUserId)
-            ? request.CurrentUserId.Trim()
-            : HttpContext.GetCurrentUserId();
+        if (HttpContext.IsSpoofingAttempt(request.CurrentUserId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Cannot create a conversation on behalf of another user." });
+        }
+
+        var currentUserId = HttpContext.ResolveActorUserId(request.CurrentUserId);
         var targetUserId = request.TargetUserId?.Trim();
 
         if (string.IsNullOrWhiteSpace(targetUserId) || targetUserId == currentUserId)
         {
             var first = await _store.ReadAsync(db =>
-                db.Conversations.FirstOrDefault(c => c.Participants.Contains(currentUserId)));
+                db.Conversations.FirstOrDefault(c => c.Participants.Contains(currentUserId))?.CloneForUser(currentUserId));
             return first is null ? BadRequest(new { message = "Invalid targetUserId." }) : Ok(first);
         }
 
-        var room = await _store.MutateAsync<ConversationEntity>(db =>
+        var outcome = await _store.MutateAsync<(int Status, string? Error, ConversationEntity? Room)>(db =>
         {
+            var target = db.Users.FirstOrDefault(u => u.Id == targetUserId);
+            if (target is null)
+                return (StatusCodes.Status404NotFound, $"Target user '{targetUserId}' not found.", null);
+
             var existing = db.Conversations.FirstOrDefault(c =>
                 c.Participants.Contains(currentUserId) && c.Participants.Contains(targetUserId));
-            if (existing is not null) return existing;
+            if (existing is not null)
+                return (StatusCodes.Status200OK, null, existing.CloneForUser(currentUserId));
 
-            var target = db.Users.FirstOrDefault(u => u.Id == targetUserId);
-            var roomId = !string.IsNullOrWhiteSpace(request.Id) && !db.Conversations.Any(c => c.Id == request.Id)
-                ? request.Id.Trim()
+            var roomId = !string.IsNullOrWhiteSpace(request.Id) && !db.Conversations.Any(c => c.Id == request.Id.Trim())
+                ? InputSanitizer.ClampText(request.Id, 64)
                 : $"room_{Guid.NewGuid().ToString("N")[..8]}";
             var now = DateTime.UtcNow.ToString("O");
 
@@ -61,26 +69,53 @@ public sealed class ChatController : ControllerBase
                 Id = roomId,
                 Type = "direct",
                 Participants = new List<string> { currentUserId, targetUserId },
-                Name = target?.Name ?? "Study Peer",
+                Name = target.Name,
                 LastMessage = "Started a new academic conversation.",
                 LastMessageSnippet = "Started a new academic conversation.",
                 LastMessageTimestamp = now,
-                UnreadCount = 0
+                UnreadCount = 0,
+                UnreadByUser = new Dictionary<string, int>
+                {
+                    [currentUserId] = 0,
+                    [targetUserId] = 0
+                }
             };
 
             db.Conversations.Insert(0, created);
-            return created;
+            return (StatusCodes.Status200OK, null, created.CloneForUser(currentUserId));
         });
 
-        return Ok(room);
+        if (outcome.Status != StatusCodes.Status200OK)
+            return StatusCode(outcome.Status, new { message = outcome.Error });
+
+        return Ok(outcome.Room);
     }
 
     [HttpGet("conversations/{roomId}/messages")]
     public async Task<IActionResult> GetMessages(string roomId)
     {
-        var messages = await _store.ReadAsync(db =>
-            db.Messages.Where(m => m.ConversationId == roomId).OrderBy(m => m.Timestamp).ToList());
-        return Ok(messages);
+        var actorId = HttpContext.ResolveActorUserId();
+        var outcome = await _store.ReadAsync<(int Status, string? Error, List<MessageEntity>? Messages)>(db =>
+        {
+            var conv = db.Conversations.FirstOrDefault(c => c.Id == roomId);
+            if (conv is null)
+                return (StatusCodes.Status404NotFound, $"Conversation '{roomId}' not found.", null);
+
+            if (!conv.Participants.Contains(actorId))
+                return (StatusCodes.Status403Forbidden, "You are not a participant in this conversation.", null);
+
+            var list = db.Messages
+                .Where(m => m.ConversationId == roomId)
+                .OrderBy(m => m.Timestamp)
+                .Select(m => m.Clone())
+                .ToList();
+            return (StatusCodes.Status200OK, null, list);
+        });
+
+        if (outcome.Status != StatusCodes.Status200OK)
+            return StatusCode(outcome.Status, new { message = outcome.Error });
+
+        return Ok(outcome.Messages);
     }
 
     [HttpPost("conversations/{roomId}/messages")]
@@ -89,21 +124,31 @@ public sealed class ChatController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.Text))
             return BadRequest(new { message = "Message text cannot be empty." });
 
-        var senderId = !string.IsNullOrWhiteSpace(request.SenderId)
-            ? request.SenderId.Trim()
-            : HttpContext.GetCurrentUserId();
-
-        var message = await _store.MutateAsync<MessageEntity?>(db =>
+        var actorId = HttpContext.ResolveActorUserId();
+        var outcome = await _store.MutateAsync<(int Status, string? Error, MessageEntity? Message)>(db =>
         {
             var conv = db.Conversations.FirstOrDefault(c => c.Id == roomId);
-            if (conv is null) return null;
+            if (conv is null)
+                return (StatusCodes.Status404NotFound, $"Conversation '{roomId}' not found.", null);
+
+            if (!conv.Participants.Contains(actorId))
+                return (StatusCodes.Status403Forbidden, "You are not a participant in this conversation.", null);
+
+            // Allow senderId to be either the caller or another room participant (supports simulated peer auto-reply)
+            var requestedSender = request.SenderId?.Trim();
+            var senderId = !string.IsNullOrWhiteSpace(requestedSender) && conv.Participants.Contains(requestedSender)
+                ? requestedSender
+                : actorId;
+
+            if (!string.IsNullOrWhiteSpace(requestedSender) && !conv.Participants.Contains(requestedSender))
+                return (StatusCodes.Status403Forbidden, "Sender must be a participant in this conversation.", null);
 
             var now = DateTime.UtcNow.ToString("O");
-            var msgId = !string.IsNullOrWhiteSpace(request.Id) && !db.Messages.Any(m => m.Id == request.Id)
-                ? request.Id.Trim()
+            var msgId = !string.IsNullOrWhiteSpace(request.Id) && !db.Messages.Any(m => m.Id == request.Id.Trim())
+                ? InputSanitizer.ClampText(request.Id, 64)
                 : $"m_{Guid.NewGuid().ToString("N")[..10]}";
 
-            var cleanText = request.Text.Trim();
+            var cleanText = InputSanitizer.ClampText(request.Text, 4000);
             var msg = new MessageEntity
             {
                 Id = msgId,
@@ -115,29 +160,55 @@ public sealed class ChatController : ControllerBase
 
             db.Messages.Add(msg);
             conv.LastMessage = cleanText;
-            conv.LastMessageSnippet = cleanText;
+            conv.LastMessageSnippet = cleanText.Length > 140 ? cleanText[..140] : cleanText;
             conv.LastMessageTimestamp = now;
-            return msg;
+
+            conv.UnreadByUser ??= new Dictionary<string, int>();
+            foreach (var participant in conv.Participants)
+            {
+                if (participant == senderId)
+                {
+                    if (!conv.UnreadByUser.ContainsKey(participant))
+                        conv.UnreadByUser[participant] = 0;
+                }
+                else
+                {
+                    conv.UnreadByUser[participant] = conv.UnreadByUser.GetValueOrDefault(participant) + 1;
+                }
+            }
+            conv.UnreadCount = conv.UnreadByUser.GetValueOrDefault(actorId);
+
+            return (StatusCodes.Status201Created, null, msg.Clone());
         });
 
-        if (message is null)
-            return NotFound(new { message = $"Conversation '{roomId}' not found." });
+        if (outcome.Status != StatusCodes.Status201Created)
+            return StatusCode(outcome.Status, new { message = outcome.Error });
 
-        return StatusCode(StatusCodes.Status201Created, message);
+        return StatusCode(StatusCodes.Status201Created, outcome.Message);
     }
 
     [HttpPost("conversations/{roomId}/read")]
     public async Task<IActionResult> MarkRead(string roomId)
     {
-        var ok = await _store.MutateAsync<bool>(db =>
+        var actorId = HttpContext.ResolveActorUserId();
+        var outcome = await _store.MutateAsync<(int Status, string? Error)>(db =>
         {
             var conv = db.Conversations.FirstOrDefault(c => c.Id == roomId);
-            if (conv is null) return false;
+            if (conv is null)
+                return (StatusCodes.Status404NotFound, $"Conversation '{roomId}' not found.");
+
+            if (!conv.Participants.Contains(actorId))
+                return (StatusCodes.Status403Forbidden, "You are not a participant in this conversation.");
+
+            conv.UnreadByUser ??= new Dictionary<string, int>();
+            conv.UnreadByUser[actorId] = 0;
             conv.UnreadCount = 0;
-            return true;
+            return (StatusCodes.Status200OK, null);
         });
 
-        if (!ok) return NotFound(new { message = $"Conversation '{roomId}' not found." });
+        if (outcome.Status != StatusCodes.Status200OK)
+            return StatusCode(outcome.Status, new { message = outcome.Error });
+
         return Ok(new { roomId, unreadCount = 0 });
     }
 }
