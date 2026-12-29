@@ -81,57 +81,95 @@ public sealed class AuthController : ControllerBase
             });
         }
 
+        var cleanName = InputSanitizer.ClampText(request.Name, 120);
+        if (cleanName.Length < 2)
+        {
+            return BadRequest(new AuthResponse
+            {
+                Success = false,
+                Message = "Name must be at least 2 characters."
+            });
+        }
+
+        if (!InputSanitizer.IsValidEmail(request.Email))
+        {
+            return BadRequest(new AuthResponse
+            {
+                Success = false,
+                Message = "Please provide a valid university email address."
+            });
+        }
+
+        if (request.Password.Length < 6 || request.Password.Length > 128)
+        {
+            return BadRequest(new AuthResponse
+            {
+                Success = false,
+                Message = "Password must be between 6 and 128 characters."
+            });
+        }
+
         var cleanEmail = request.Email.Trim().ToLowerInvariant();
-        var result = await _store.MutateAsync<(bool Conflict, UserEntity? User)>(db =>
+        var requestedStudentId = InputSanitizer.ClampText(request.StudentId, 32);
+
+        var result = await _store.MutateAsync<(string? ConflictMessage, UserEntity? User)>(db =>
         {
             if (db.Users.Any(u => u.Email.Equals(cleanEmail, StringComparison.OrdinalIgnoreCase)))
             {
-                return (true, null);
+                return ("An account with this email already exists.", null);
             }
 
-            var major = string.IsNullOrWhiteSpace(request.Major) ? "Computer Science" : request.Major.Trim();
+            if (!string.IsNullOrWhiteSpace(requestedStudentId) &&
+                db.Users.Any(u => u.StudentId.Equals(requestedStudentId, StringComparison.OrdinalIgnoreCase)))
+            {
+                return ("An account with this Student ID already exists.", null);
+            }
+
+            var major = InputSanitizer.ClampText(request.Major, 80, "Computer Science");
             var department = !string.IsNullOrWhiteSpace(request.Department)
-                ? request.Department.Trim()
+                ? InputSanitizer.ClampText(request.Department, 100)
                 : (DepartmentMap.TryGetValue(major, out var mappedDept) ? mappedDept : "School of Computing");
 
-            var newId = !string.IsNullOrWhiteSpace(request.Id) && !db.Users.Any(u => u.Id == request.Id)
-                ? request.Id.Trim()
+            var newId = !string.IsNullOrWhiteSpace(request.Id) && !db.Users.Any(u => u.Id == request.Id.Trim())
+                ? InputSanitizer.ClampText(request.Id, 64)
                 : $"u_{Guid.NewGuid().ToString("N")[..8]}";
 
             var entity = new UserEntity
             {
                 Id = newId,
-                Name = request.Name.Trim(),
+                Name = cleanName,
                 Email = cleanEmail,
                 PasswordHash = _hasher.Hash(request.Password),
-                Headline = !string.IsNullOrWhiteSpace(request.Headline) ? request.Headline.Trim() : $"{major} Scholar",
+                Headline = InputSanitizer.ClampText(request.Headline, 160, $"{major} Scholar"),
                 Major = major,
                 Department = department,
-                Semester = !string.IsNullOrWhiteSpace(request.Semester) ? request.Semester.Trim() : "Fall 2026",
-                University = !string.IsNullOrWhiteSpace(request.University) ? request.University.Trim() : "Pacific University",
-                Year = !string.IsNullOrWhiteSpace(request.Year) ? request.Year.Trim() : "Freshman",
-                Bio = !string.IsNullOrWhiteSpace(request.Bio) ? request.Bio.Trim() : "Student scholar showcasing coursework, projects, and research.",
-                Avatar = !string.IsNullOrWhiteSpace(request.Avatar) ? request.Avatar.Trim() : "assets/images/avatar-1.svg",
-                CoverImage = !string.IsNullOrWhiteSpace(request.CoverImage) ? request.CoverImage.Trim() : "assets/images/cover-default.svg",
-                StudentId = !string.IsNullOrWhiteSpace(request.StudentId) ? request.StudentId.Trim() : $"PU-{DateTime.UtcNow.Year}-{Random.Shared.Next(1000, 9999)}",
-                Gpa = !string.IsNullOrWhiteSpace(request.Gpa) ? request.Gpa.Trim() : "3.50",
-                Location = !string.IsNullOrWhiteSpace(request.Location) ? request.Location.Trim() : "Campus Science Center",
-                Skills = request.Skills is not null ? new List<string>(request.Skills) : new List<string>(),
-                Courses = request.Courses is not null ? new List<string>(request.Courses) : new List<string>(),
+                Semester = InputSanitizer.ClampText(request.Semester, 40, "Fall 2026"),
+                University = InputSanitizer.ClampText(request.University, 120, "Pacific University"),
+                Year = InputSanitizer.ClampText(request.Year, 40, "Freshman"),
+                Bio = InputSanitizer.ClampText(request.Bio, 1000, "Student scholar showcasing coursework, projects, and research."),
+                Avatar = InputSanitizer.SanitizeSafeUrlOrPath(request.Avatar, "assets/images/avatar-1.svg"),
+                CoverImage = InputSanitizer.SanitizeSafeUrlOrPath(request.CoverImage, "assets/images/cover-default.svg"),
+                StudentId = !string.IsNullOrWhiteSpace(requestedStudentId)
+                    ? requestedStudentId
+                    : $"PU-{DateTime.UtcNow.Year}-{Random.Shared.Next(1000, 9999)}",
+                Gpa = InputSanitizer.SanitizeGpa(request.Gpa, "3.50"),
+                Location = InputSanitizer.ClampText(request.Location, 120, "Campus Science Center"),
+                Skills = InputSanitizer.SanitizeStringList(request.Skills),
+                Courses = InputSanitizer.SanitizeStringList(request.Courses),
                 Friends = new List<string>(),
                 CreatedAt = DateTime.UtcNow.ToString("O")
             };
 
             db.Users.Add(entity);
-            return (false, entity);
+            return (null, entity);
         });
 
-        if (result.Conflict || result.User is null)
+        if (result.ConflictMessage is not null || result.User is null)
         {
             return Conflict(new AuthResponse
             {
                 Success = false,
-                Message = "An account with this email already exists."
+                Message = result.ConflictMessage ?? "Account already exists."
             });
         }
 
@@ -148,6 +186,15 @@ public sealed class AuthController : ControllerBase
     [HttpPost("demo-token")]
     public async Task<IActionResult> DemoToken([FromBody] DemoTokenRequest? request)
     {
+        if (!HttpContext.IsDemoSessionAllowed())
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new AuthResponse
+            {
+                Success = false,
+                Message = "Demo token issuance is disabled."
+            });
+        }
+
         var userId = string.IsNullOrWhiteSpace(request?.UserId) ? "u1" : request.UserId.Trim();
         var user = await _store.ReadAsync(db => db.Users.FirstOrDefault(u => u.Id == userId));
         if (user is null)
@@ -181,5 +228,42 @@ public sealed class AuthController : ControllerBase
         }
 
         return Ok(UserDto.FromEntity(user));
+    }
+
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
+    {
+        var authUserId = HttpContext.GetAuthenticatedUserId();
+        if (string.IsNullOrWhiteSpace(authUserId))
+        {
+            return Unauthorized(new { success = false, message = "Valid Bearer JWT token is required." });
+        }
+
+        if (string.IsNullOrEmpty(request.CurrentPassword) || string.IsNullOrEmpty(request.NewPassword))
+        {
+            return BadRequest(new { success = false, message = "Current and new passwords are required." });
+        }
+
+        if (request.NewPassword.Length < 6 || request.NewPassword.Length > 128)
+        {
+            return BadRequest(new { success = false, message = "New password must be between 6 and 128 characters." });
+        }
+
+        var outcome = await _store.MutateAsync<string>(db =>
+        {
+            var user = db.Users.FirstOrDefault(u => u.Id == authUserId);
+            if (user is null) return "not_found";
+            if (!_hasher.Verify(request.CurrentPassword, user.PasswordHash)) return "wrong_password";
+
+            user.PasswordHash = _hasher.Hash(request.NewPassword);
+            return "ok";
+        });
+
+        if (outcome == "not_found")
+            return NotFound(new { success = false, message = "User not found." });
+        if (outcome == "wrong_password")
+            return Unauthorized(new { success = false, message = "Current password is incorrect." });
+
+        return Ok(new { success = true, message = "Password updated successfully." });
     }
 }

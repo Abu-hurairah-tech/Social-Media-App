@@ -35,50 +35,100 @@ public sealed class AdsController : ControllerBase
                     return ap == p || ap == "all";
                 });
             }
-            return query.ToList();
+            return query.Select(a => a.Clone()).ToList();
         });
 
         return Ok(ads);
     }
 
+    [HttpGet("{id}")]
+    public async Task<IActionResult> GetById(string id)
+    {
+        var ad = await _store.ReadAsync(db => db.AdCampaigns.FirstOrDefault(a => a.Id == id)?.Clone());
+        if (ad is null) return NotFound(new { message = $"Ad campaign '{id}' not found." });
+        return Ok(ad);
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateAdCampaignRequest request)
     {
-        var currentUserId = HttpContext.GetCurrentUserId();
+        var rawBudget = request.BudgetTotal ?? request.Budget;
+        if (rawBudget.HasValue && !double.IsFinite(rawBudget.Value))
+        {
+            return BadRequest(new { message = "Budget must be a finite number." });
+        }
+
+        var safeBudget = InputSanitizer.SanitizeFiniteMoney(rawBudget, min: 10.0, max: 1_000_000.0, fallback: 100.0);
+        var currentUserId = HttpContext.ResolveActorUserId();
+
         var created = await _store.MutateAsync<AdCampaignEntity>(db =>
         {
             var user = db.Users.FirstOrDefault(u => u.Id == currentUserId);
-            var id = !string.IsNullOrWhiteSpace(request.Id) && !db.AdCampaigns.Any(a => a.Id == request.Id)
-                ? request.Id.Trim()
+            var id = !string.IsNullOrWhiteSpace(request.Id) && !db.AdCampaigns.Any(a => a.Id == request.Id.Trim())
+                ? InputSanitizer.ClampText(request.Id, 64)
                 : $"ad_{Guid.NewGuid().ToString("N")[..8]}";
-
-            var budget = Math.Max(10.0, request.BudgetTotal ?? request.Budget ?? 100.0);
 
             var ad = new AdCampaignEntity
             {
                 Id = id,
-                Title = !string.IsNullOrWhiteSpace(request.Title) ? request.Title.Trim() : "Campus Showcase Ad",
-                SponsorName = !string.IsNullOrWhiteSpace(request.SponsorName) ? request.SponsorName.Trim() : (user?.Name ?? "University Sponsor"),
-                Tagline = request.Tagline?.Trim() ?? string.Empty,
-                TargetAudience = !string.IsNullOrWhiteSpace(request.TargetAudience) ? request.TargetAudience.Trim() : "All Students",
-                Placement = !string.IsNullOrWhiteSpace(request.Placement) ? request.Placement.Trim() : "feed",
-                BudgetTotal = Math.Round(budget, 2),
+                Title = InputSanitizer.ClampText(request.Title, 160, "Campus Showcase Ad"),
+                SponsorName = InputSanitizer.ClampText(request.SponsorName, 120, user?.Name ?? "University Sponsor"),
+                Tagline = InputSanitizer.ClampText(request.Tagline, 500),
+                TargetAudience = InputSanitizer.ClampText(request.TargetAudience, 80, "All Students"),
+                Placement = InputSanitizer.ClampText(request.Placement, 32, "feed"),
+                BudgetTotal = safeBudget,
                 BudgetSpent = 0.0,
                 Clicks = 0,
                 Impressions = 0,
                 Status = "active",
-                CtaText = !string.IsNullOrWhiteSpace(request.CtaText) ? request.CtaText.Trim() : "Learn More",
-                CtaLink = !string.IsNullOrWhiteSpace(request.CtaLink) ? request.CtaLink.Trim() : "#",
-                Badge = !string.IsNullOrWhiteSpace(request.Badge) ? request.Badge.Trim() : "Sponsored",
-                Image = !string.IsNullOrWhiteSpace(request.Image) ? request.Image.Trim() : "assets/images/cover-default.svg",
+                CtaText = InputSanitizer.ClampText(request.CtaText, 40, "Learn More"),
+                CtaLink = InputSanitizer.SanitizeSafeUrlOrPath(request.CtaLink, "#"),
+                Badge = InputSanitizer.ClampText(request.Badge, 40, "Sponsored"),
+                Image = InputSanitizer.SanitizeSafeUrlOrPath(request.Image, "assets/images/cover-default.svg"),
                 CreatedAt = DateTime.UtcNow.ToString("O")
             };
 
             db.AdCampaigns.Insert(0, ad);
-            return ad;
+            return ad.Clone();
         });
 
         return StatusCode(StatusCodes.Status201Created, created);
+    }
+
+    [HttpPatch("{id}/status")]
+    public async Task<IActionResult> UpdateStatus(string id, [FromBody] UpdateAdStatusRequest request)
+    {
+        var nextStatus = request.Status?.Trim().ToLowerInvariant();
+        if (nextStatus != "active" && nextStatus != "paused")
+        {
+            return BadRequest(new { message = "Status must be 'active' or 'paused'." });
+        }
+
+        var updated = await _store.MutateAsync<AdCampaignEntity?>(db =>
+        {
+            var ad = db.AdCampaigns.FirstOrDefault(a => a.Id == id);
+            if (ad is null) return null;
+            ad.Status = nextStatus;
+            return ad.Clone();
+        });
+
+        if (updated is null) return NotFound(new { message = $"Ad campaign '{id}' not found." });
+        return Ok(updated);
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Delete(string id)
+    {
+        var deleted = await _store.MutateAsync<bool>(db =>
+        {
+            var ad = db.AdCampaigns.FirstOrDefault(a => a.Id == id);
+            if (ad is null) return false;
+            db.AdCampaigns.Remove(ad);
+            return true;
+        });
+
+        if (!deleted) return NotFound(new { message = $"Ad campaign '{id}' not found." });
+        return Ok(new { deleted = true, adId = id });
     }
 
     [HttpPost("{id}/impression")]
@@ -88,8 +138,11 @@ public sealed class AdsController : ControllerBase
         {
             var ad = db.AdCampaigns.FirstOrDefault(a => a.Id == id);
             if (ad is null) return null;
-            ad.Impressions++;
-            return ad;
+            if (string.Equals(ad.Status, "active", StringComparison.OrdinalIgnoreCase))
+            {
+                ad.Impressions++;
+            }
+            return ad.Clone();
         });
 
         if (updated is null) return NotFound(new { message = $"Ad campaign '{id}' not found." });
@@ -103,9 +156,13 @@ public sealed class AdsController : ControllerBase
         {
             var ad = db.AdCampaigns.FirstOrDefault(a => a.Id == id);
             if (ad is null) return null;
-            ad.Clicks++;
-            ad.BudgetSpent = Math.Min(ad.BudgetTotal > 0 ? ad.BudgetTotal : 100.0, Math.Round(ad.BudgetSpent + 0.35, 2));
-            return ad;
+            if (string.Equals(ad.Status, "active", StringComparison.OrdinalIgnoreCase))
+            {
+                ad.Clicks++;
+                var cap = ad.BudgetTotal > 0 ? ad.BudgetTotal : 100.0;
+                ad.BudgetSpent = Math.Min(cap, Math.Round(ad.BudgetSpent + 0.35, 2));
+            }
+            return ad.Clone();
         });
 
         if (updated is null) return NotFound(new { message = $"Ad campaign '{id}' not found." });

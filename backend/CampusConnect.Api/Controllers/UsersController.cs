@@ -1,5 +1,6 @@
 using CampusConnect.Api.Data;
 using CampusConnect.Api.Models;
+using CampusConnect.Api.Security;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CampusConnect.Api.Controllers;
@@ -53,38 +54,60 @@ public sealed class UsersController : ControllerBase
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(string id)
     {
-        var user = await _store.ReadAsync(db => db.Users.FirstOrDefault(u => u.Id == id));
-        if (user is null) return NotFound(new { message = $"User '{id}' not found." });
-        return Ok(UserDto.FromEntity(user));
+        var userDto = await _store.ReadAsync(db =>
+        {
+            var user = db.Users.FirstOrDefault(u => u.Id == id);
+            return user is null ? null : UserDto.FromEntity(user);
+        });
+
+        if (userDto is null) return NotFound(new { message = $"User '{id}' not found." });
+        return Ok(userDto);
     }
 
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(string id, [FromBody] UpdateProfileRequest request)
     {
-        var updated = await _store.MutateAsync<UserEntity?>(db =>
+        if (!HttpContext.IsOwnerOrDemo(id))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "You can only update your own profile." });
+        }
+
+        var updated = await _store.MutateAsync<UserDto?>(db =>
         {
             var user = db.Users.FirstOrDefault(u => u.Id == id);
             if (user is null) return null;
 
-            if (request.Name is not null) user.Name = request.Name.Trim();
-            if (request.Headline is not null) user.Headline = request.Headline.Trim();
-            if (request.Major is not null) user.Major = request.Major.Trim();
-            if (request.Department is not null) user.Department = request.Department.Trim();
-            if (request.Semester is not null) user.Semester = request.Semester.Trim();
-            if (request.University is not null) user.University = request.University.Trim();
-            if (request.Year is not null) user.Year = request.Year.Trim();
-            if (request.Bio is not null) user.Bio = request.Bio.Trim();
-            if (request.Avatar is not null) user.Avatar = request.Avatar.Trim();
-            if (request.CoverImage is not null) user.CoverImage = request.CoverImage.Trim();
-            if (request.Gpa is not null) user.Gpa = request.Gpa.Trim();
-            if (request.Location is not null) user.Location = request.Location.Trim();
-            if (request.Skills is not null) user.Skills = new List<string>(request.Skills);
-            if (request.Courses is not null) user.Courses = new List<string>(request.Courses);
+            if (!string.IsNullOrWhiteSpace(request.Name))
+            {
+                var newName = InputSanitizer.ClampText(request.Name, 120);
+                if (!string.Equals(user.Name, newName, StringComparison.Ordinal))
+                {
+                    user.Name = newName;
+                    foreach (var item in db.Marketplace.Where(i => i.SellerId == id))
+                    {
+                        item.SellerName = newName;
+                    }
+                }
+            }
 
-            return user;
+            if (request.Headline is not null) user.Headline = InputSanitizer.ClampText(request.Headline, 160);
+            if (!string.IsNullOrWhiteSpace(request.Major)) user.Major = InputSanitizer.ClampText(request.Major, 80);
+            if (!string.IsNullOrWhiteSpace(request.Department)) user.Department = InputSanitizer.ClampText(request.Department, 100);
+            if (!string.IsNullOrWhiteSpace(request.Semester)) user.Semester = InputSanitizer.ClampText(request.Semester, 40);
+            if (!string.IsNullOrWhiteSpace(request.University)) user.University = InputSanitizer.ClampText(request.University, 120);
+            if (!string.IsNullOrWhiteSpace(request.Year)) user.Year = InputSanitizer.ClampText(request.Year, 40);
+            if (request.Bio is not null) user.Bio = InputSanitizer.ClampText(request.Bio, 1500);
+            if (request.Avatar is not null) user.Avatar = InputSanitizer.SanitizeSafeUrlOrPath(request.Avatar, user.Avatar);
+            if (request.CoverImage is not null) user.CoverImage = InputSanitizer.SanitizeSafeUrlOrPath(request.CoverImage, user.CoverImage);
+            if (request.Gpa is not null) user.Gpa = InputSanitizer.SanitizeGpa(request.Gpa, user.Gpa);
+            if (request.Location is not null) user.Location = InputSanitizer.ClampText(request.Location, 120);
+            if (request.Skills is not null) user.Skills = InputSanitizer.SanitizeStringList(request.Skills);
+            if (request.Courses is not null) user.Courses = InputSanitizer.SanitizeStringList(request.Courses);
+
+            return UserDto.FromEntity(user);
         });
 
         if (updated is null) return NotFound(new { message = $"User '{id}' not found." });
-        return Ok(UserDto.FromEntity(updated));
+        return Ok(updated);
     }
 }

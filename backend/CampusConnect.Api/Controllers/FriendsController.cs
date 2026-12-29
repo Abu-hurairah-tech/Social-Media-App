@@ -39,8 +39,14 @@ public sealed class FriendsController : ControllerBase
         var currentUserId = !string.IsNullOrWhiteSpace(userId) ? userId.Trim() : HttpContext.GetCurrentUserId();
         var result = await _store.ReadAsync(db => new
         {
-            incoming = db.FriendRequests.Where(fr => fr.ReceiverId == currentUserId && fr.Status == "pending").ToList(),
-            outgoing = db.FriendRequests.Where(fr => fr.SenderId == currentUserId && fr.Status == "pending").ToList()
+            incoming = db.FriendRequests
+                .Where(fr => fr.ReceiverId == currentUserId && fr.Status == "pending")
+                .Select(fr => fr.Clone())
+                .ToList(),
+            outgoing = db.FriendRequests
+                .Where(fr => fr.SenderId == currentUserId && fr.Status == "pending")
+                .Select(fr => fr.Clone())
+                .ToList()
         });
 
         return Ok(result);
@@ -49,21 +55,26 @@ public sealed class FriendsController : ControllerBase
     [HttpPost("requests")]
     public async Task<IActionResult> SendRequest([FromBody] FriendRequestCreateDto request)
     {
-        var senderId = !string.IsNullOrWhiteSpace(request.SenderId) ? request.SenderId.Trim() : HttpContext.GetCurrentUserId();
+        if (HttpContext.IsSpoofingAttempt(request.SenderId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Cannot send a friend request on behalf of another user." });
+        }
+
+        var senderId = HttpContext.ResolveActorUserId(request.SenderId);
         var targetId = request.TargetUserId?.Trim();
 
         if (string.IsNullOrWhiteSpace(targetId) || senderId == targetId)
             return BadRequest(new { message = "Invalid targetUserId." });
 
-        var outcome = await _store.MutateAsync<(bool Ok, string? Error, FriendRequestEntity? Entity)>(db =>
+        var outcome = await _store.MutateAsync<(int Status, string? Error, FriendRequestEntity? Entity)>(db =>
         {
             var sender = db.Users.FirstOrDefault(u => u.Id == senderId);
             var target = db.Users.FirstOrDefault(u => u.Id == targetId);
             if (sender is null || target is null)
-                return (false, "Sender or target user not found.", null);
+                return (StatusCodes.Status404NotFound, "Sender or target user not found.", null);
 
             if (sender.Friends.Contains(targetId))
-                return (false, "Users are already connected.", null);
+                return (StatusCodes.Status409Conflict, "Users are already connected.", null);
 
             var existing = db.FriendRequests.FirstOrDefault(fr =>
                 fr.Status == "pending" &&
@@ -71,10 +82,10 @@ public sealed class FriendsController : ControllerBase
                  (fr.SenderId == targetId && fr.ReceiverId == senderId)));
 
             if (existing is not null)
-                return (false, "A pending friend request already exists.", null);
+                return (StatusCodes.Status409Conflict, "A pending friend request already exists.", null);
 
-            var reqId = !string.IsNullOrWhiteSpace(request.Id) && !db.FriendRequests.Any(r => r.Id == request.Id)
-                ? request.Id.Trim()
+            var reqId = !string.IsNullOrWhiteSpace(request.Id) && !db.FriendRequests.Any(r => r.Id == request.Id.Trim())
+                ? InputSanitizer.ClampText(request.Id, 64)
                 : $"fr_{Guid.NewGuid().ToString("N")[..8]}";
 
             var entity = new FriendRequestEntity
@@ -87,11 +98,11 @@ public sealed class FriendsController : ControllerBase
             };
 
             db.FriendRequests.Add(entity);
-            return (true, null, entity);
+            return (StatusCodes.Status201Created, null, entity.Clone());
         });
 
-        if (!outcome.Ok)
-            return Conflict(new { message = outcome.Error });
+        if (outcome.Status != StatusCodes.Status201Created)
+            return StatusCode(outcome.Status, new { message = outcome.Error });
 
         return StatusCode(StatusCodes.Status201Created, outcome.Entity);
     }
@@ -99,13 +110,23 @@ public sealed class FriendsController : ControllerBase
     [HttpPost("requests/{requestId}/respond")]
     public async Task<IActionResult> Respond(string requestId, [FromBody] FriendRequestRespondDto request)
     {
-        var action = string.Equals(request.Action, "accept", StringComparison.OrdinalIgnoreCase) ? "accept" : "decline";
-        var updated = await _store.MutateAsync<FriendRequestEntity?>(db =>
+        var rawAction = request.Action?.Trim().ToLowerInvariant();
+        if (rawAction != "accept" && rawAction != "decline")
+        {
+            return BadRequest(new { message = "Action must be either 'accept' or 'decline'." });
+        }
+
+        var actorId = HttpContext.ResolveActorUserId();
+        var outcome = await _store.MutateAsync<(int Status, string? Error, FriendRequestEntity? Entity)>(db =>
         {
             var req = db.FriendRequests.FirstOrDefault(fr => fr.Id == requestId);
-            if (req is null || req.Status != "pending") return null;
+            if (req is null || req.Status != "pending")
+                return (StatusCodes.Status404NotFound, $"Pending friend request '{requestId}' not found.", null);
 
-            if (action == "accept")
+            if (!string.Equals(req.ReceiverId, actorId, StringComparison.Ordinal))
+                return (StatusCodes.Status403Forbidden, "Only the recipient can respond to this friend request.", null);
+
+            if (rawAction == "accept")
             {
                 req.Status = "accepted";
                 var sender = db.Users.FirstOrDefault(u => u.Id == req.SenderId);
@@ -120,13 +141,39 @@ public sealed class FriendsController : ControllerBase
                 req.Status = "declined";
             }
 
-            return req;
+            return (StatusCodes.Status200OK, null, req.Clone());
         });
 
-        if (updated is null)
-            return NotFound(new { message = $"Pending friend request '{requestId}' not found." });
+        if (outcome.Status != StatusCodes.Status200OK)
+            return StatusCode(outcome.Status, new { message = outcome.Error });
 
-        return Ok(updated);
+        return Ok(outcome.Entity);
+    }
+
+    [HttpDelete("requests/{requestId}")]
+    public async Task<IActionResult> CancelRequest(string requestId)
+    {
+        var actorId = HttpContext.ResolveActorUserId();
+        var outcome = await _store.MutateAsync<(int Status, string? Error)>(db =>
+        {
+            var req = db.FriendRequests.FirstOrDefault(fr => fr.Id == requestId);
+            if (req is null)
+                return (StatusCodes.Status404NotFound, $"Friend request '{requestId}' not found.");
+
+            if (!string.Equals(req.SenderId, actorId, StringComparison.Ordinal) &&
+                !string.Equals(req.ReceiverId, actorId, StringComparison.Ordinal))
+            {
+                return (StatusCodes.Status403Forbidden, "Only the sender or recipient can remove this friend request.");
+            }
+
+            db.FriendRequests.Remove(req);
+            return (StatusCodes.Status200OK, null);
+        });
+
+        if (outcome.Status != StatusCodes.Status200OK)
+            return StatusCode(outcome.Status, new { message = outcome.Error });
+
+        return Ok(new { deleted = true, requestId });
     }
 
     [HttpDelete("{targetUserId}")]
