@@ -42,7 +42,7 @@ public sealed class PostsController : ControllerBase
                     p.Tags.Any(t => t.ToLowerInvariant().Contains(cat)));
             }
 
-            return query.OrderByDescending(p => p.CreatedAt).ToList();
+            return query.OrderByDescending(p => p.CreatedAt).Select(p => p.Clone()).ToList();
         });
 
         return Ok(posts);
@@ -51,7 +51,7 @@ public sealed class PostsController : ControllerBase
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(string id)
     {
-        var post = await _store.ReadAsync(db => db.Posts.FirstOrDefault(p => p.Id == id));
+        var post = await _store.ReadAsync(db => db.Posts.FirstOrDefault(p => p.Id == id)?.Clone());
         if (post is null) return NotFound(new { message = $"Post '{id}' not found." });
         return Ok(post);
     }
@@ -59,29 +59,46 @@ public sealed class PostsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreatePostRequest request)
     {
-        var currentUserId = HttpContext.GetCurrentUserId();
+        if (HttpContext.IsSpoofingAttempt(request.AuthorId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Cannot create a post on behalf of another user." });
+        }
+
+        var hasContent = !string.IsNullOrWhiteSpace(request.Content)
+                         || !string.IsNullOrWhiteSpace(request.Title)
+                         || !string.IsNullOrWhiteSpace(request.Media)
+                         || !string.IsNullOrWhiteSpace(request.CodeSnippet);
+        if (!hasContent)
+        {
+            return BadRequest(new { message = "Post must include title, content, media, or a code snippet." });
+        }
+
+        var authorId = HttpContext.ResolveActorUserId(request.AuthorId);
         var created = await _store.MutateAsync<PostEntity>(db =>
         {
-            var id = !string.IsNullOrWhiteSpace(request.Id) && !db.Posts.Any(p => p.Id == request.Id)
-                ? request.Id.Trim()
+            var id = !string.IsNullOrWhiteSpace(request.Id) && !db.Posts.Any(p => p.Id == request.Id.Trim())
+                ? InputSanitizer.ClampText(request.Id, 64)
                 : $"p_{Guid.NewGuid().ToString("N")[..10]}";
+
+            var safeTags = InputSanitizer.SanitizeStringList(request.Tags, maxItems: 15, maxItemLen: 40);
+            if (safeTags.Count == 0) safeTags = new List<string> { "#Coursework", "#Academic" };
 
             var post = new PostEntity
             {
                 Id = id,
-                AuthorId = !string.IsNullOrWhiteSpace(request.AuthorId) ? request.AuthorId.Trim() : currentUserId,
-                Title = !string.IsNullOrWhiteSpace(request.Title) ? request.Title.Trim() : "Coursework Update",
-                CourseCode = !string.IsNullOrWhiteSpace(request.CourseCode) ? request.CourseCode.Trim() : "CS501",
-                Tags = request.Tags is { Count: > 0 } ? new List<string>(request.Tags) : new List<string> { "#Coursework", "#Academic" },
-                Content = request.Content?.Trim() ?? string.Empty,
-                Media = request.Media?.Trim() ?? string.Empty,
-                CodeSnippet = request.CodeSnippet,
+                AuthorId = authorId,
+                Title = InputSanitizer.ClampText(request.Title, 200, "Coursework Update"),
+                CourseCode = InputSanitizer.ClampText(request.CourseCode, 24, "CS501"),
+                Tags = safeTags,
+                Content = InputSanitizer.ClampText(request.Content, 15_000),
+                Media = string.IsNullOrWhiteSpace(request.Media) ? string.Empty : InputSanitizer.SanitizeSafeUrlOrPath(request.Media, string.Empty),
+                CodeSnippet = request.CodeSnippet is null ? null : InputSanitizer.ClampText(request.CodeSnippet, 20_000),
                 Reactions = PostEntity.CreateEmptyReactions(),
                 CommentsCount = 0,
                 SharesCount = 0,
                 GroupId = string.IsNullOrWhiteSpace(request.GroupId) ? null : request.GroupId.Trim(),
                 OriginalPostId = request.OriginalPostId,
-                OriginalPost = request.OriginalPost,
+                OriginalPost = request.OriginalPost?.Clone(),
                 Comments = new List<CommentEntity>(),
                 CreatedAt = DateTime.UtcNow.ToString("O")
             };
@@ -94,38 +111,79 @@ public sealed class PostsController : ControllerBase
                 if (group is not null) group.PostCount++;
             }
 
-            return post;
+            return post.Clone();
         });
 
         return StatusCode(StatusCodes.Status201Created, created);
     }
 
+    [HttpPut("{id}")]
+    public async Task<IActionResult> Update(string id, [FromBody] UpdatePostRequest request)
+    {
+        var outcome = await _store.MutateAsync<(int Status, string? Error, PostEntity? Post)>(db =>
+        {
+            var post = db.Posts.FirstOrDefault(p => p.Id == id);
+            if (post is null) return (StatusCodes.Status404NotFound, $"Post '{id}' not found.", null);
+            if (!HttpContext.IsOwnerOrDemo(post.AuthorId))
+                return (StatusCodes.Status403Forbidden, "You can only edit your own posts.", null);
+
+            if (request.Title is not null) post.Title = InputSanitizer.ClampText(request.Title, 200, post.Title);
+            if (request.CourseCode is not null) post.CourseCode = InputSanitizer.ClampText(request.CourseCode, 24, post.CourseCode);
+            if (request.Tags is not null) post.Tags = InputSanitizer.SanitizeStringList(request.Tags, maxItems: 15, maxItemLen: 40);
+            if (request.Content is not null) post.Content = InputSanitizer.ClampText(request.Content, 15_000);
+            if (request.Media is not null)
+                post.Media = string.IsNullOrWhiteSpace(request.Media) ? string.Empty : InputSanitizer.SanitizeSafeUrlOrPath(request.Media, string.Empty);
+            if (request.CodeSnippet is not null)
+                post.CodeSnippet = string.IsNullOrWhiteSpace(request.CodeSnippet) ? null : InputSanitizer.ClampText(request.CodeSnippet, 20_000);
+
+            return (StatusCodes.Status200OK, null, post.Clone());
+        });
+
+        if (outcome.Status != StatusCodes.Status200OK)
+            return StatusCode(outcome.Status, new { message = outcome.Error });
+
+        return Ok(outcome.Post);
+    }
+
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(string id)
     {
-        var deleted = await _store.MutateAsync<bool>(db =>
+        var outcome = await _store.MutateAsync<(int Status, string? Error)>(db =>
         {
             var post = db.Posts.FirstOrDefault(p => p.Id == id);
-            if (post is null) return false;
+            if (post is null) return (StatusCodes.Status404NotFound, $"Post '{id}' not found.");
+            if (!HttpContext.IsOwnerOrDemo(post.AuthorId))
+                return (StatusCodes.Status403Forbidden, "You can only delete your own posts.");
+
+            if (!string.IsNullOrWhiteSpace(post.GroupId))
+            {
+                var group = db.Groups.FirstOrDefault(g => g.Id == post.GroupId);
+                if (group is not null) group.PostCount = Math.Max(0, group.PostCount - 1);
+            }
 
             db.Posts.Remove(post);
             db.Comments.RemoveAll(c => c.PostId == id);
-            return true;
+            return (StatusCodes.Status200OK, null);
         });
 
-        if (!deleted) return NotFound(new { message = $"Post '{id}' not found." });
+        if (outcome.Status != StatusCodes.Status200OK)
+            return StatusCode(outcome.Status, new { message = outcome.Error });
+
         return Ok(new { deleted = true, postId = id });
     }
 
     [HttpPost("{id}/reactions")]
     public async Task<IActionResult> ToggleReaction(string id, [FromBody] ToggleReactionRequest? request)
     {
+        if (HttpContext.IsSpoofingAttempt(request?.UserId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Cannot react on behalf of another user." });
+        }
+
         var reactionType = string.IsNullOrWhiteSpace(request?.ReactionType) ? "like" : request.ReactionType.Trim().ToLowerInvariant();
         if (!AllowedReactions.Contains(reactionType)) reactionType = "like";
 
-        var userId = !string.IsNullOrWhiteSpace(request?.UserId)
-            ? request.UserId.Trim()
-            : HttpContext.GetCurrentUserId();
+        var userId = HttpContext.ResolveActorUserId(request?.UserId);
 
         var updated = await _store.MutateAsync<PostEntity?>(db =>
         {
@@ -151,7 +209,7 @@ public sealed class PostsController : ControllerBase
                 list.Add(userId);
             }
 
-            return post;
+            return post.Clone();
         });
 
         if (updated is null) return NotFound(new { message = $"Post '{id}' not found." });
@@ -161,32 +219,50 @@ public sealed class PostsController : ControllerBase
     [HttpGet("{id}/comments")]
     public async Task<IActionResult> GetComments(string id)
     {
-        var comments = await _store.ReadAsync(db =>
-            db.Comments.Where(c => c.PostId == id).OrderBy(c => c.CreatedAt).ToList());
-        return Ok(comments);
+        var result = await _store.ReadAsync<(bool Exists, List<CommentEntity> Comments)>(db =>
+        {
+            var exists = db.Posts.Any(p => p.Id == id);
+            var list = db.Comments
+                .Where(c => c.PostId == id)
+                .OrderBy(c => c.CreatedAt)
+                .Select(c => c.Clone())
+                .ToList();
+            return (exists, list);
+        });
+
+        if (!result.Exists) return NotFound(new { message = $"Post '{id}' not found." });
+        return Ok(result.Comments);
     }
 
     [HttpPost("{id}/comments")]
     public async Task<IActionResult> AddComment(string id, [FromBody] CreateCommentRequest request)
     {
+        if (HttpContext.IsSpoofingAttempt(request.AuthorId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Cannot comment on behalf of another user." });
+        }
+
         if (string.IsNullOrWhiteSpace(request.Text))
             return BadRequest(new { message = "Comment text cannot be empty." });
 
-        var currentUserId = !string.IsNullOrWhiteSpace(request.AuthorId)
-            ? request.AuthorId.Trim()
-            : HttpContext.GetCurrentUserId();
+        var currentUserId = HttpContext.ResolveActorUserId(request.AuthorId);
 
-        var created = await _store.MutateAsync<CommentEntity?>(db =>
+        var outcome = await _store.MutateAsync<(int Status, string? Error, CommentEntity? Comment)>(db =>
         {
             var post = db.Posts.FirstOrDefault(p => p.Id == id);
-            if (post is null) return null;
+            if (post is null) return (StatusCodes.Status404NotFound, $"Post '{id}' not found.", null);
 
             var parentId = !string.IsNullOrWhiteSpace(request.ParentCommentId)
                 ? request.ParentCommentId.Trim()
                 : (!string.IsNullOrWhiteSpace(request.ParentId) ? request.ParentId.Trim() : null);
 
-            var commentId = !string.IsNullOrWhiteSpace(request.Id) && !db.Comments.Any(c => c.Id == request.Id)
-                ? request.Id.Trim()
+            if (parentId is not null && !db.Comments.Any(c => c.Id == parentId && c.PostId == id))
+            {
+                return (StatusCodes.Status400BadRequest, "Parent comment does not exist on this post.", null);
+            }
+
+            var commentId = !string.IsNullOrWhiteSpace(request.Id) && !db.Comments.Any(c => c.Id == request.Id.Trim())
+                ? InputSanitizer.ClampText(request.Id, 64)
                 : $"c_{Guid.NewGuid().ToString("N")[..10]}";
 
             var comment = new CommentEntity
@@ -194,7 +270,7 @@ public sealed class PostsController : ControllerBase
                 Id = commentId,
                 PostId = id,
                 AuthorId = currentUserId,
-                Text = request.Text.Trim(),
+                Text = InputSanitizer.ClampText(request.Text, 4000),
                 ParentCommentId = parentId,
                 ParentId = parentId,
                 Reactions = new() { ["like"] = new List<string>() },
@@ -203,21 +279,104 @@ public sealed class PostsController : ControllerBase
 
             db.Comments.Add(comment);
             post.Comments.Add(comment);
-            post.CommentsCount++;
-            return comment;
+            post.CommentsCount = post.Comments.Count;
+            return (StatusCodes.Status201Created, null, comment.Clone());
         });
 
-        if (created is null) return NotFound(new { message = $"Post '{id}' not found." });
-        return StatusCode(StatusCodes.Status201Created, created);
+        if (outcome.Status != StatusCodes.Status201Created)
+            return StatusCode(outcome.Status, new { message = outcome.Error });
+
+        return StatusCode(StatusCodes.Status201Created, outcome.Comment);
+    }
+
+    [HttpPost("{postId}/comments/{commentId}/reactions")]
+    public async Task<IActionResult> ToggleCommentReaction(string postId, string commentId)
+    {
+        var userId = HttpContext.ResolveActorUserId();
+        var updated = await _store.MutateAsync<CommentEntity?>(db =>
+        {
+            var comment = db.Comments.FirstOrDefault(c => c.Id == commentId && c.PostId == postId);
+            if (comment is null) return null;
+
+            comment.Reactions ??= new();
+            if (!comment.Reactions.TryGetValue("like", out var likes) || likes is null)
+            {
+                likes = new List<string>();
+                comment.Reactions["like"] = likes;
+            }
+
+            if (likes.Contains(userId)) likes.Remove(userId);
+            else likes.Add(userId);
+
+            var post = db.Posts.FirstOrDefault(p => p.Id == postId);
+            var embedded = post?.Comments.FirstOrDefault(c => c.Id == commentId);
+            if (embedded is not null)
+            {
+                embedded.Reactions = new Dictionary<string, List<string>> { ["like"] = new List<string>(likes) };
+            }
+
+            return comment.Clone();
+        });
+
+        if (updated is null) return NotFound(new { message = "Comment not found." });
+        return Ok(updated);
+    }
+
+    [HttpDelete("{postId}/comments/{commentId}")]
+    public async Task<IActionResult> DeleteComment(string postId, string commentId)
+    {
+        var actorId = HttpContext.ResolveActorUserId();
+        var outcome = await _store.MutateAsync<(int Status, string? Error, int RemovedCount)>(db =>
+        {
+            var post = db.Posts.FirstOrDefault(p => p.Id == postId);
+            if (post is null) return (StatusCodes.Status404NotFound, "Post not found.", 0);
+
+            var target = db.Comments.FirstOrDefault(c => c.Id == commentId && c.PostId == postId);
+            if (target is null) return (StatusCodes.Status404NotFound, "Comment not found.", 0);
+
+            if (!string.Equals(target.AuthorId, actorId, StringComparison.Ordinal) &&
+                !string.Equals(post.AuthorId, actorId, StringComparison.Ordinal))
+            {
+                return (StatusCodes.Status403Forbidden, "Only the comment author or post author can delete this comment.", 0);
+            }
+
+            var toRemove = new HashSet<string> { commentId };
+            var added = true;
+            while (added)
+            {
+                added = false;
+                foreach (var c in db.Comments.Where(c => c.PostId == postId))
+                {
+                    var parent = c.ParentCommentId ?? c.ParentId;
+                    if (parent is not null && toRemove.Contains(parent) && toRemove.Add(c.Id))
+                    {
+                        added = true;
+                    }
+                }
+            }
+
+            db.Comments.RemoveAll(c => c.PostId == postId && toRemove.Contains(c.Id));
+            post.Comments.RemoveAll(c => toRemove.Contains(c.Id));
+            post.CommentsCount = post.Comments.Count;
+            return (StatusCodes.Status200OK, null, toRemove.Count);
+        });
+
+        if (outcome.Status != StatusCodes.Status200OK)
+            return StatusCode(outcome.Status, new { message = outcome.Error });
+
+        return Ok(new { deleted = true, commentId, removedCount = outcome.RemovedCount });
     }
 
     [HttpPost("{id}/share")]
     public async Task<IActionResult> Share(string id, [FromBody] SharePostRequest? request)
     {
         request ??= new SharePostRequest();
-        var currentUserId = !string.IsNullOrWhiteSpace(request.AuthorId)
-            ? request.AuthorId.Trim()
-            : HttpContext.GetCurrentUserId();
+        if (HttpContext.IsSpoofingAttempt(request.AuthorId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Cannot share on behalf of another user." });
+        }
+
+        var currentUserId = HttpContext.ResolveActorUserId(request.AuthorId);
 
         var result = await _store.MutateAsync<(PostEntity? Original, PostEntity? Shared)>(db =>
         {
@@ -240,8 +399,8 @@ public sealed class PostsController : ControllerBase
                 var shareTag = isGroupShare ? "#GroupShare" : "#Shared";
                 if (!tags.Contains(shareTag)) tags.Add(shareTag);
 
-                var sharedId = !string.IsNullOrWhiteSpace(request.NewPostId) && !db.Posts.Any(p => p.Id == request.NewPostId)
-                    ? request.NewPostId.Trim()
+                var sharedId = !string.IsNullOrWhiteSpace(request.NewPostId) && !db.Posts.Any(p => p.Id == request.NewPostId.Trim())
+                    ? InputSanitizer.ClampText(request.NewPostId, 64)
                     : $"p_{Guid.NewGuid().ToString("N")[..10]}";
 
                 var contentText = request.Quote ?? request.Thought ?? request.Content
@@ -252,10 +411,11 @@ public sealed class PostsController : ControllerBase
                     Id = sharedId,
                     AuthorId = currentUserId,
                     GroupId = isGroupShare && !string.IsNullOrWhiteSpace(request.GroupId) ? request.GroupId.Trim() : null,
-                    Title = !string.IsNullOrWhiteSpace(request.Title)
-                        ? request.Title.Trim()
-                        : (isGroupShare ? $"[Shared] {post.Title}" : $"Quote: {post.Title}"),
-                    Content = contentText.Trim(),
+                    Title = InputSanitizer.ClampText(
+                        request.Title,
+                        200,
+                        isGroupShare ? $"[Shared] {post.Title}" : $"Quote: {post.Title}"),
+                    Content = InputSanitizer.ClampText(contentText, 15_000),
                     CourseCode = post.CourseCode,
                     Tags = tags,
                     CodeSnippet = post.CodeSnippet,
@@ -281,7 +441,7 @@ public sealed class PostsController : ControllerBase
                 }
             }
 
-            return (post, newPost);
+            return (post.Clone(), newPost?.Clone());
         });
 
         if (result.Original is null) return NotFound(new { message = $"Post '{id}' not found." });

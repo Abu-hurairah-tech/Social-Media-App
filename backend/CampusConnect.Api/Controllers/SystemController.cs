@@ -1,4 +1,7 @@
+using System.Net;
+using System.Text;
 using CampusConnect.Api.Data;
+using CampusConnect.Api.Security;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CampusConnect.Api.Controllers;
@@ -9,10 +12,12 @@ public sealed class SystemController : ControllerBase
 {
     private static readonly DateTime StartedAtUtc = DateTime.UtcNow;
     private readonly JsonDataStore _store;
+    private readonly IHostEnvironment _env;
 
-    public SystemController(JsonDataStore store)
+    public SystemController(JsonDataStore store, IHostEnvironment env)
     {
         _store = store;
+        _env = env;
     }
 
     [HttpGet("health")]
@@ -46,72 +51,215 @@ public sealed class SystemController : ControllerBase
     [HttpGet("bootstrap")]
     public async Task<IActionResult> Bootstrap()
     {
-        var snapshot = await _store.GetBootstrapAsync();
+        var viewerId = HttpContext.ResolveActorUserId();
+        var snapshot = await _store.GetBootstrapAsync(viewerId);
         return Ok(snapshot);
     }
 
     [HttpPost("system/reset")]
     public async Task<IActionResult> Reset()
     {
-        var snapshot = await _store.ResetToSeedAsync();
+        if (!_env.IsDevelopment() && !HttpContext.IsDemoSessionAllowed())
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "System reset is disabled in this environment." });
+        }
+
+        var viewerId = HttpContext.ResolveActorUserId();
+        var snapshot = await _store.ResetToSeedAsync(viewerId);
         return Ok(snapshot);
     }
 
     [HttpGet("docs")]
     public IActionResult Docs()
     {
-        return Ok(new
+        var endpoints = BuildEndpointCatalog();
+        var payload = new
         {
             name = "CampusConnect ASP.NET Core REST API",
-            version = "v2.0.0",
+            version = "v2.1.0",
             framework = $".NET {Environment.Version}",
-            auth = "HS256 Bearer JWT (PBKDF2-SHA256 password hashing)",
-            endpoints = new[]
+            auth = "HS256 Bearer JWT (PBKDF2-SHA256 password hashing, ownership & anti-spoofing enforcement)",
+            security = new[]
             {
-                new { method = "GET", route = "/api/health", description = "Service health, .NET runtime version, uptime, and entity counts" },
-                new { method = "GET", route = "/api/bootstrap", description = "Full sanitized database snapshot across all 10 domain collections" },
-                new { method = "POST", route = "/api/system/reset", description = "Reset JSON database back to default academic seed data" },
-                new { method = "POST", route = "/api/auth/login", description = "Authenticate by email or studentId + password, returns HS256 JWT" },
-                new { method = "POST", route = "/api/auth/register", description = "Register a new student account and issue HS256 JWT" },
-                new { method = "POST", route = "/api/auth/demo-token", description = "Issue a JWT for an existing seeded/demo userId" },
-                new { method = "GET", route = "/api/auth/me", description = "Return authenticated user profile (requires Bearer JWT)" },
-                new { method = "GET", route = "/api/users?q=&major=", description = "Search registered student directory" },
-                new { method = "GET", route = "/api/users/{id}", description = "Fetch single user profile" },
-                new { method = "PUT", route = "/api/users/{id}", description = "Update academic profile fields" },
-                new { method = "GET", route = "/api/posts?userId=&category=&groupId=", description = "List coursework posts (newest first)" },
-                new { method = "GET", route = "/api/posts/{id}", description = "Fetch single post" },
-                new { method = "POST", route = "/api/posts", description = "Create coursework post" },
-                new { method = "DELETE", route = "/api/posts/{id}", description = "Delete post and associated comments" },
-                new { method = "POST", route = "/api/posts/{id}/reactions", description = "Toggle exclusive user reaction (like/heart/celebrate/idea/thinking)" },
-                new { method = "GET", route = "/api/posts/{id}/comments", description = "List comments for post (chronological)" },
-                new { method = "POST", route = "/api/posts/{id}/comments", description = "Add root or nested reply comment" },
-                new { method = "POST", route = "/api/posts/{id}/share", description = "Increment shares and optionally create quoted feed/group post" },
-                new { method = "GET", route = "/api/friends?userId=", description = "List connected peers" },
-                new { method = "GET", route = "/api/friends/requests?userId=", description = "List pending incoming & outgoing requests" },
-                new { method = "POST", route = "/api/friends/requests", description = "Send friend request" },
-                new { method = "POST", route = "/api/friends/requests/{requestId}/respond", description = "Accept or decline a friend request" },
-                new { method = "DELETE", route = "/api/friends/{targetUserId}", description = "Remove mutual friend connection" },
-                new { method = "GET", route = "/api/chat/conversations?userId=", description = "List conversations for current user" },
-                new { method = "POST", route = "/api/chat/conversations", description = "Get existing or start new direct conversation" },
-                new { method = "GET", route = "/api/chat/conversations/{roomId}/messages", description = "List messages in conversation" },
-                new { method = "POST", route = "/api/chat/conversations/{roomId}/messages", description = "Append message to conversation" },
-                new { method = "POST", route = "/api/chat/conversations/{roomId}/read", description = "Mark conversation as read" },
-                new { method = "GET", route = "/api/groups", description = "List study groups" },
-                new { method = "GET", route = "/api/groups/{id}", description = "Get study group details" },
-                new { method = "GET", route = "/api/groups/{id}/posts", description = "List posts in a study group" },
-                new { method = "POST", route = "/api/groups", description = "Create study group" },
-                new { method = "POST", route = "/api/groups/{id}/membership", description = "Toggle join/leave group membership" },
-                new { method = "GET", route = "/api/marketplace?category=", description = "List marketplace items" },
-                new { method = "GET", route = "/api/marketplace/{id}", description = "Get marketplace item details" },
-                new { method = "POST", route = "/api/marketplace", description = "Create marketplace listing" },
-                new { method = "PATCH", route = "/api/marketplace/{id}/status", description = "Update listing status (available/sold)" },
-                new { method = "GET", route = "/api/ads?activeOnly=&placement=", description = "List ad campaigns" },
-                new { method = "POST", route = "/api/ads", description = "Create ad campaign" },
-                new { method = "POST", route = "/api/ads/{id}/impression", description = "Record ad impression" },
-                new { method = "POST", route = "/api/ads/{id}/click", description = "Record ad click and spend increment" },
-                new { method = "GET", route = "/api/orders?userId=", description = "List order history for user" },
-                new { method = "POST", route = "/api/orders", description = "Complete checkout, mark items sold, or fund ad campaign" }
-            }
-        });
+                "Static asset allowlist blocking backend/, tests/, and dotfiles",
+                "Global JSON exception handling & strict request body cap (2 MB)",
+                "Thread-safe deep-cloned responses eliminating concurrent mutation races",
+                "X-Content-Type-Options, X-Frame-Options, Referrer-Policy, and no-store API headers",
+                "URI scheme & numeric finiteness sanitization across all user inputs"
+            },
+            endpoints
+        };
+
+        var forceJson = string.Equals(Request.Query["format"], "json", StringComparison.OrdinalIgnoreCase);
+        var wantsHtml = !forceJson && Request.Headers.Accept.Any(a =>
+            a is not null && a.Contains("text/html", StringComparison.OrdinalIgnoreCase));
+
+        if (wantsHtml)
+        {
+            return Content(RenderDocsHtml(endpoints), "text/html; charset=utf-8");
+        }
+
+        return Ok(payload);
+    }
+
+    private sealed record EndpointDoc(string Method, string Route, string Domain, string Description);
+
+    private static EndpointDoc[] BuildEndpointCatalog() => new[]
+    {
+        new EndpointDoc("GET", "/api/health", "System", "Service health, .NET runtime version, uptime, and entity counts"),
+        new EndpointDoc("GET", "/api/bootstrap", "System", "Full sanitized database snapshot across all 10 domain collections"),
+        new EndpointDoc("POST", "/api/system/reset", "System", "Reset JSON database back to default academic seed data"),
+        new EndpointDoc("GET", "/api/docs", "System", "Interactive HTML API explorer (pass Accept: application/json or ?format=json for JSON)"),
+
+        new EndpointDoc("POST", "/api/auth/login", "Auth", "Authenticate by email or studentId + password, returns HS256 JWT"),
+        new EndpointDoc("POST", "/api/auth/register", "Auth", "Register a new student account and issue HS256 JWT"),
+        new EndpointDoc("POST", "/api/auth/demo-token", "Auth", "Issue a JWT for an existing seeded/demo userId"),
+        new EndpointDoc("GET", "/api/auth/me", "Auth", "Return authenticated user profile (requires Bearer JWT)"),
+        new EndpointDoc("POST", "/api/auth/change-password", "Auth", "Change password for authenticated user (requires Bearer JWT)"),
+
+        new EndpointDoc("GET", "/api/users?q=&major=", "Users", "Search registered student directory"),
+        new EndpointDoc("GET", "/api/users/{id}", "Users", "Fetch single user profile"),
+        new EndpointDoc("PUT", "/api/users/{id}", "Users", "Update own academic profile fields (syncs marketplace sellerName)"),
+
+        new EndpointDoc("GET", "/api/posts?userId=&category=&groupId=", "Posts", "List coursework posts (newest first)"),
+        new EndpointDoc("GET", "/api/posts/{id}", "Posts", "Fetch single post"),
+        new EndpointDoc("POST", "/api/posts", "Posts", "Create coursework post"),
+        new EndpointDoc("PUT", "/api/posts/{id}", "Posts", "Edit own coursework post"),
+        new EndpointDoc("DELETE", "/api/posts/{id}", "Posts", "Delete own post, comments, and decrement group postCount"),
+        new EndpointDoc("POST", "/api/posts/{id}/reactions", "Posts", "Toggle exclusive user reaction (like/heart/celebrate/idea/thinking)"),
+        new EndpointDoc("GET", "/api/posts/{id}/comments", "Posts", "List comments for post (chronological)"),
+        new EndpointDoc("POST", "/api/posts/{id}/comments", "Posts", "Add root or nested reply comment"),
+        new EndpointDoc("POST", "/api/posts/{postId}/comments/{commentId}/reactions", "Posts", "Toggle like reaction on a comment"),
+        new EndpointDoc("DELETE", "/api/posts/{postId}/comments/{commentId}", "Posts", "Delete comment and nested replies (comment or post owner)"),
+        new EndpointDoc("POST", "/api/posts/{id}/share", "Posts", "Increment shares and optionally create quoted feed/group post"),
+
+        new EndpointDoc("GET", "/api/friends?userId=", "Friends", "List connected peers"),
+        new EndpointDoc("GET", "/api/friends/requests?userId=", "Friends", "List pending incoming & outgoing requests"),
+        new EndpointDoc("POST", "/api/friends/requests", "Friends", "Send friend request"),
+        new EndpointDoc("POST", "/api/friends/requests/{requestId}/respond", "Friends", "Accept or decline a friend request (recipient only)"),
+        new EndpointDoc("DELETE", "/api/friends/requests/{requestId}", "Friends", "Cancel or remove a pending friend request"),
+        new EndpointDoc("DELETE", "/api/friends/{targetUserId}", "Friends", "Remove mutual friend connection"),
+
+        new EndpointDoc("GET", "/api/chat/conversations?userId=", "Chat", "List conversations for current user with per-user unread counts"),
+        new EndpointDoc("POST", "/api/chat/conversations", "Chat", "Get existing or start new direct conversation"),
+        new EndpointDoc("GET", "/api/chat/conversations/{roomId}/messages", "Chat", "List messages in conversation (participants only)"),
+        new EndpointDoc("POST", "/api/chat/conversations/{roomId}/messages", "Chat", "Append message and increment recipient unread count"),
+        new EndpointDoc("POST", "/api/chat/conversations/{roomId}/read", "Chat", "Mark conversation as read for caller"),
+
+        new EndpointDoc("GET", "/api/groups", "Groups", "List study groups"),
+        new EndpointDoc("GET", "/api/groups/{id}", "Groups", "Get study group details"),
+        new EndpointDoc("GET", "/api/groups/{id}/posts", "Groups", "List posts in a study group"),
+        new EndpointDoc("POST", "/api/groups", "Groups", "Create study group"),
+        new EndpointDoc("PUT", "/api/groups/{id}", "Groups", "Update study group (creator only)"),
+        new EndpointDoc("DELETE", "/api/groups/{id}", "Groups", "Delete study group (creator only)"),
+        new EndpointDoc("POST", "/api/groups/{id}/membership", "Groups", "Toggle join/leave group membership"),
+
+        new EndpointDoc("GET", "/api/marketplace?category=", "Marketplace", "List marketplace items"),
+        new EndpointDoc("GET", "/api/marketplace/{id}", "Marketplace", "Get marketplace item details"),
+        new EndpointDoc("POST", "/api/marketplace", "Marketplace", "Create marketplace listing"),
+        new EndpointDoc("PUT", "/api/marketplace/{id}", "Marketplace", "Update marketplace listing (seller only)"),
+        new EndpointDoc("DELETE", "/api/marketplace/{id}", "Marketplace", "Delete marketplace listing (seller only)"),
+        new EndpointDoc("PATCH", "/api/marketplace/{id}/status", "Marketplace", "Update listing status available/sold (seller only)"),
+
+        new EndpointDoc("GET", "/api/ads?activeOnly=&placement=", "Ads", "List ad campaigns"),
+        new EndpointDoc("GET", "/api/ads/{id}", "Ads", "Get single ad campaign"),
+        new EndpointDoc("POST", "/api/ads", "Ads", "Create ad campaign (sanitizes ctaLink)"),
+        new EndpointDoc("PATCH", "/api/ads/{id}/status", "Ads", "Toggle campaign status active/paused"),
+        new EndpointDoc("DELETE", "/api/ads/{id}", "Ads", "Delete ad campaign"),
+        new EndpointDoc("POST", "/api/ads/{id}/impression", "Ads", "Record impression for active ad"),
+        new EndpointDoc("POST", "/api/ads/{id}/click", "Ads", "Record click and spend increment for active ad"),
+
+        new EndpointDoc("GET", "/api/orders?userId=", "Orders", "List order history for caller"),
+        new EndpointDoc("GET", "/api/orders/{id}", "Orders", "Fetch single order receipt by order ID or TXN reference"),
+        new EndpointDoc("POST", "/api/orders", "Orders", "Complete checkout (prevents double-spend with 409 Conflict)")
+    };
+
+    private static string RenderDocsHtml(EndpointDoc[] endpoints)
+    {
+        var rows = new StringBuilder();
+        foreach (var ep in endpoints)
+        {
+            var badgeClass = ep.Method switch
+            {
+                "GET" => "m-get",
+                "POST" => "m-post",
+                "PUT" => "m-put",
+                "PATCH" => "m-patch",
+                "DELETE" => "m-del",
+                _ => "m-get"
+            };
+            rows.Append($"<tr><td><span class=\"badge {badgeClass}\">{WebUtility.HtmlEncode(ep.Method)}</span></td>" +
+                        $"<td><code>{WebUtility.HtmlEncode(ep.Route)}</code></td>" +
+                        $"<td>{WebUtility.HtmlEncode(ep.Domain)}</td>" +
+                        $"<td>{WebUtility.HtmlEncode(ep.Description)}</td></tr>");
+        }
+
+        return $$"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusConnect API Explorer — v2.1.0</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; padding: 24px; background: #0f172a; color: #e2e8f0; }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .sub { color: #94a3b8; font-size: 0.9rem; margin-top: 4px; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    a.btn { display: inline-block; padding: 8px 14px; border-radius: 8px; text-decoration: none; font-size: 0.85rem; font-weight: 600; background: #2563eb; color: #fff; }
+    a.btn.alt { background: #1e293b; border: 1px solid #334155; }
+    .status { padding: 12px 16px; border-radius: 10px; background: #1e293b; border: 1px solid #334155; margin-bottom: 20px; font-size: 0.9rem; }
+    .table-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid #334155; background: #1e293b; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid #334155; }
+    th { background: #0b1120; color: #94a3b8; text-transform: uppercase; font-size: 0.72rem; letter-spacing: 0.05em; }
+    code { color: #93c5fd; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.84rem; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; min-width: 56px; text-align: center; }
+    .m-get { background: #065f46; color: #a7f3d0; }
+    .m-post { background: #1e40af; color: #bfdbfe; }
+    .m-put { background: #92400e; color: #fde68a; }
+    .m-patch { background: #6b21a8; color: #e9d5ff; }
+    .m-del { background: #991b1b; color: #fecaca; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1>CampusConnect ASP.NET Core REST API (v2.1.0)</h1>
+        <div class="sub">Running on .NET {{WebUtility.HtmlEncode(Environment.Version.ToString())}} &bull; HS256 JWT + PBKDF2-SHA256 &bull; {{endpoints.Length}} Endpoints</div>
+      </div>
+      <div class="actions">
+        <a class="btn alt" href="/api/docs?format=json">Raw JSON</a>
+        <a class="btn alt" href="/api/health">Health Check</a>
+        <a class="btn" href="/">Open App</a>
+      </div>
+    </div>
+    <div class="status" id="liveHealth">Checking live server health...</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Method</th><th>Route</th><th>Domain</th><th>Description</th></tr></thead>
+        <tbody>{{rows}}</tbody>
+      </table>
+    </div>
+  </div>
+  <script>
+    fetch('/api/health').then(r => r.json()).then(d => {
+      const c = d.counts || {};
+      document.getElementById('liveHealth').textContent =
+        'Status: ' + d.status.toUpperCase() + ' | ' + d.framework +
+        ' | Uptime: ' + d.uptimeSeconds + 's | Users: ' + c.users +
+        ', Posts: ' + c.posts + ', Comments: ' + c.comments +
+        ', Marketplace: ' + c.marketplace + ', Orders: ' + c.orders;
+    }).catch(() => {
+      document.getElementById('liveHealth').textContent = 'Health check unreachable.';
+    });
+  </script>
+</body>
+</html>
+""";
     }
 }

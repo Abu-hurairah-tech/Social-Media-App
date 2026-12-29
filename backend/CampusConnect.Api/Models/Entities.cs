@@ -46,6 +46,15 @@ public sealed class OriginalPostEmbed
     public string AuthorId { get; set; } = string.Empty;
     public string CourseCode { get; set; } = string.Empty;
     public string Content { get; set; } = string.Empty;
+
+    public OriginalPostEmbed Clone() => new()
+    {
+        Id = Id,
+        Title = Title,
+        AuthorId = AuthorId,
+        CourseCode = CourseCode,
+        Content = Content
+    };
 }
 
 public sealed class PostEntity
@@ -75,6 +84,38 @@ public sealed class PostEntity
         ["idea"] = new List<string>(),
         ["thinking"] = new List<string>()
     };
+
+    public PostEntity Clone()
+    {
+        var clonedReactions = CreateEmptyReactions();
+        if (Reactions is not null)
+        {
+            foreach (var kv in Reactions)
+            {
+                clonedReactions[kv.Key] = kv.Value is not null ? new List<string>(kv.Value) : new List<string>();
+            }
+        }
+
+        return new PostEntity
+        {
+            Id = Id,
+            AuthorId = AuthorId,
+            Title = Title,
+            CourseCode = CourseCode,
+            Tags = Tags is not null ? new List<string>(Tags) : new List<string>(),
+            Content = Content,
+            Media = Media,
+            CodeSnippet = CodeSnippet,
+            Reactions = clonedReactions,
+            CommentsCount = CommentsCount,
+            SharesCount = SharesCount,
+            GroupId = GroupId,
+            OriginalPostId = OriginalPostId,
+            OriginalPost = OriginalPost?.Clone(),
+            Comments = Comments is not null ? Comments.Select(c => c.Clone()).ToList() : new List<CommentEntity>(),
+            CreatedAt = CreatedAt
+        };
+    }
 }
 
 public sealed class CommentEntity
@@ -90,6 +131,34 @@ public sealed class CommentEntity
         ["like"] = new List<string>()
     };
     public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+
+    public CommentEntity Clone()
+    {
+        var clonedReactions = new Dictionary<string, List<string>>();
+        if (Reactions is not null)
+        {
+            foreach (var kv in Reactions)
+            {
+                clonedReactions[kv.Key] = kv.Value is not null ? new List<string>(kv.Value) : new List<string>();
+            }
+        }
+        if (!clonedReactions.ContainsKey("like"))
+        {
+            clonedReactions["like"] = new List<string>();
+        }
+
+        return new CommentEntity
+        {
+            Id = Id,
+            PostId = PostId,
+            AuthorId = AuthorId,
+            Text = Text,
+            ParentCommentId = ParentCommentId,
+            ParentId = ParentId,
+            Reactions = clonedReactions,
+            CreatedAt = CreatedAt
+        };
+    }
 }
 
 public sealed class FriendRequestEntity
@@ -99,6 +168,15 @@ public sealed class FriendRequestEntity
     public string ReceiverId { get; set; } = string.Empty;
     public string Status { get; set; } = "pending";
     public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+
+    public FriendRequestEntity Clone() => new()
+    {
+        Id = Id,
+        SenderId = SenderId,
+        ReceiverId = ReceiverId,
+        Status = Status,
+        CreatedAt = CreatedAt
+    };
 }
 
 public sealed class ConversationEntity
@@ -111,6 +189,30 @@ public sealed class ConversationEntity
     public string LastMessageSnippet { get; set; } = string.Empty;
     public string LastMessageTimestamp { get; set; } = DateTime.UtcNow.ToString("O");
     public int UnreadCount { get; set; }
+    public Dictionary<string, int> UnreadByUser { get; set; } = new();
+
+    public ConversationEntity Clone() => new()
+    {
+        Id = Id,
+        Type = Type,
+        Participants = Participants is not null ? new List<string>(Participants) : new List<string>(),
+        Name = Name,
+        LastMessage = LastMessage,
+        LastMessageSnippet = LastMessageSnippet,
+        LastMessageTimestamp = LastMessageTimestamp,
+        UnreadCount = UnreadCount,
+        UnreadByUser = UnreadByUser is not null ? new Dictionary<string, int>(UnreadByUser) : new Dictionary<string, int>()
+    };
+
+    public ConversationEntity CloneForUser(string? userId)
+    {
+        var copy = Clone();
+        if (!string.IsNullOrWhiteSpace(userId) && copy.UnreadByUser.TryGetValue(userId, out var userUnread))
+        {
+            copy.UnreadCount = userUnread;
+        }
+        return copy;
+    }
 }
 
 public sealed class MessageEntity
@@ -120,6 +222,15 @@ public sealed class MessageEntity
     public string SenderId { get; set; } = string.Empty;
     public string Text { get; set; } = string.Empty;
     public string Timestamp { get; set; } = DateTime.UtcNow.ToString("O");
+
+    public MessageEntity Clone() => new()
+    {
+        Id = Id,
+        ConversationId = ConversationId,
+        SenderId = SenderId,
+        Text = Text,
+        Timestamp = Timestamp
+    };
 }
 
 public sealed class GroupEntity
@@ -134,6 +245,20 @@ public sealed class GroupEntity
     public int PostCount { get; set; }
     public string CreatorId { get; set; } = string.Empty;
     public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+
+    public GroupEntity Clone() => new()
+    {
+        Id = Id,
+        Name = Name,
+        Code = Code,
+        Category = Category,
+        Description = Description,
+        Banner = Banner,
+        Members = Members is not null ? new List<string>(Members) : new List<string>(),
+        PostCount = PostCount,
+        CreatorId = CreatorId,
+        CreatedAt = CreatedAt
+    };
 }
 
 public sealed class MarketplaceItemEntity
@@ -151,6 +276,23 @@ public sealed class MarketplaceItemEntity
     public string Status { get; set; } = "available";
     public bool IsSold { get; set; }
     public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+
+    public MarketplaceItemEntity Clone() => new()
+    {
+        Id = Id,
+        Title = Title,
+        Category = Category,
+        Price = Price,
+        Condition = Condition,
+        CourseCode = CourseCode,
+        SellerId = SellerId,
+        SellerName = SellerName,
+        Description = Description,
+        Image = Image,
+        Status = Status,
+        IsSold = IsSold,
+        CreatedAt = CreatedAt
+    };
 }
 
 public sealed class AdCampaignEntity
@@ -171,6 +313,26 @@ public sealed class AdCampaignEntity
     public string Badge { get; set; } = "Sponsored";
     public string Image { get; set; } = "assets/images/cover-default.svg";
     public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+
+    public AdCampaignEntity Clone() => new()
+    {
+        Id = Id,
+        Title = Title,
+        SponsorName = SponsorName,
+        Tagline = Tagline,
+        TargetAudience = TargetAudience,
+        Placement = Placement,
+        BudgetTotal = BudgetTotal,
+        BudgetSpent = BudgetSpent,
+        Clicks = Clicks,
+        Impressions = Impressions,
+        Status = Status,
+        CtaText = CtaText,
+        CtaLink = CtaLink,
+        Badge = Badge,
+        Image = Image,
+        CreatedAt = CreatedAt
+    };
 }
 
 public sealed class OrderEntity
@@ -187,4 +349,20 @@ public sealed class OrderEntity
     public string DeliveryType { get; set; } = "Campus Pickup";
     public string Status { get; set; } = "Completed";
     public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+
+    public OrderEntity Clone() => new()
+    {
+        Id = Id,
+        TransactionId = TransactionId,
+        UserId = UserId,
+        ItemId = ItemId,
+        ItemIds = ItemIds is not null ? new List<string>(ItemIds) : new List<string>(),
+        AdId = AdId,
+        ItemTitle = ItemTitle,
+        Amount = Amount,
+        PaymentMethod = PaymentMethod,
+        DeliveryType = DeliveryType,
+        Status = Status,
+        CreatedAt = CreatedAt
+    };
 }

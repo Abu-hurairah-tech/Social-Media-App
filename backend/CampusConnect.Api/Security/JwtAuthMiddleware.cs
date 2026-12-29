@@ -31,6 +31,12 @@ public sealed class JwtAuthMiddleware
 
 public static class HttpContextUserExtensions
 {
+    public static bool IsDemoSessionAllowed(this HttpContext context)
+    {
+        var config = context.RequestServices.GetService<IConfiguration>();
+        return config?.GetValue("Auth:AllowDemoSession", true) ?? true;
+    }
+
     public static string? GetAuthenticatedUserId(this HttpContext context)
     {
         if (context.User.Identity?.IsAuthenticated != true)
@@ -40,16 +46,43 @@ public static class HttpContextUserExtensions
                ?? context.User.FindFirstValue("sub");
     }
 
-    public static string GetCurrentUserId(this HttpContext context, string defaultId = "u1")
+    public static string ResolveActorUserId(this HttpContext context, string? requestedUserId = null, string defaultId = "u1")
     {
         var authId = context.GetAuthenticatedUserId();
         if (!string.IsNullOrWhiteSpace(authId))
             return authId;
 
-        var headerId = context.Request.Headers["X-Campus-User-Id"].FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(headerId))
-            return headerId.Trim();
+        if (context.IsDemoSessionAllowed())
+        {
+            var headerId = context.Request.Headers["X-Campus-User-Id"].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(headerId))
+                return headerId.Trim();
+
+            if (!string.IsNullOrWhiteSpace(requestedUserId))
+                return requestedUserId.Trim();
+        }
 
         return defaultId;
+    }
+
+    public static string GetCurrentUserId(this HttpContext context, string defaultId = "u1")
+        => context.ResolveActorUserId(null, defaultId);
+
+    public static bool IsSpoofingAttempt(this HttpContext context, string? requestedUserId)
+    {
+        if (string.IsNullOrWhiteSpace(requestedUserId))
+            return false;
+
+        var authId = context.GetAuthenticatedUserId();
+        if (string.IsNullOrWhiteSpace(authId))
+            return false;
+
+        return !string.Equals(authId, requestedUserId.Trim(), StringComparison.Ordinal);
+    }
+
+    public static bool IsOwnerOrDemo(this HttpContext context, string resourceOwnerId)
+    {
+        var actorId = context.ResolveActorUserId();
+        return string.Equals(actorId, resourceOwnerId, StringComparison.Ordinal);
     }
 }

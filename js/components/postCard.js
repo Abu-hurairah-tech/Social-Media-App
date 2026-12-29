@@ -185,11 +185,12 @@ export function renderPostCard(post, options = {}) {
        </div>`
     : '';
 
-  // Media preview rendering
+  // Media preview rendering (avoid lazy loading local SVG illustrations)
   const mediaSrc = resolvePath(post.media || post.mediaUrl || '', base);
+  const loadingAttr = mediaSrc && mediaSrc.toLowerCase().endsWith('.svg') ? '' : ' loading="lazy"';
   const mediaHtml = mediaSrc
     ? `<div class="post-media-container">
-        <img src="${escapeHtml(mediaSrc)}" alt="Showcase coursework artifact" class="post-media-image" loading="lazy" />
+        <img src="${escapeHtml(mediaSrc)}" alt="Showcase coursework artifact" class="post-media-image"${loadingAttr} />
        </div>`
     : '';
 

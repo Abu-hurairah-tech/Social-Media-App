@@ -4,10 +4,12 @@
  *
  * Zero-dependency Fetch API client connecting the vanilla ES6 frontend to the
  * ASP.NET Core (.NET 10) backend with automatic base URL discovery, JWT token
- * persistence, and graceful offline fallback for static/Node.js test sandboxes.
+ * persistence, user-scoped token safety, and graceful offline fallback for
+ * static/Node.js test sandboxes.
  */
 
 export const AUTH_TOKEN_KEY = 'ACADEMIC_SHOWCASE_AUTH_TOKEN';
+export const AUTH_USER_KEY = 'ACADEMIC_SHOWCASE_AUTH_USER_ID';
 export const API_URL_KEY = 'ACADEMIC_SHOWCASE_API_URL';
 
 const getFetch = () => {
@@ -39,10 +41,26 @@ const safeStorageSet = (key, value) => {
   } catch (e) {}
 };
 
+const fetchWithOptionalTimeout = async (fetchFn, url, options = {}, timeoutMs = 1500) => {
+  if (typeof AbortController === 'function') {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      try { controller.abort(); } catch (e) {}
+    }, timeoutMs);
+    try {
+      return await fetchFn(url, { ...options, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return await fetchFn(url, options);
+};
+
 export class CampusApiClient {
   constructor() {
     this.baseUrl = null;
     this.token = safeStorageGet(AUTH_TOKEN_KEY) || null;
+    this.tokenUserId = safeStorageGet(AUTH_USER_KEY) || null;
     this.discovered = false;
   }
 
@@ -57,14 +75,27 @@ export class CampusApiClient {
     return this.token;
   }
 
-  setToken(token) {
+  getTokenUserId() {
+    if (!this.tokenUserId) {
+      this.tokenUserId = safeStorageGet(AUTH_USER_KEY);
+    }
+    return this.tokenUserId;
+  }
+
+  setToken(token, userId = null) {
     this.token = token || null;
     safeStorageSet(AUTH_TOKEN_KEY, this.token);
+    if (userId !== null && userId !== undefined) {
+      this.tokenUserId = String(userId);
+      safeStorageSet(AUTH_USER_KEY, this.tokenUserId);
+    }
   }
 
   clearToken() {
     this.token = null;
+    this.tokenUserId = null;
     safeStorageSet(AUTH_TOKEN_KEY, null);
+    safeStorageSet(AUTH_USER_KEY, null);
   }
 
   async discoverBaseUrl(force = false) {
@@ -97,10 +128,10 @@ export class CampusApiClient {
 
     for (const candidate of uniqueCandidates) {
       try {
-        const res = await fetchFn(`${candidate}/api/health`, {
+        const res = await fetchWithOptionalTimeout(fetchFn, `${candidate}/api/health`, {
           method: 'GET',
           headers: { Accept: 'application/json' }
-        });
+        }, 1500);
         if (res && res.ok) {
           const data = await res.json();
           if (data && data.status === 'healthy') {
@@ -110,7 +141,7 @@ export class CampusApiClient {
           }
         }
       } catch (e) {
-        // Candidate unreachable; try next
+        // Candidate unreachable or timed out; try next
       }
     }
 
@@ -125,10 +156,10 @@ export class CampusApiClient {
     if (base === null) return null;
 
     try {
-      const res = await getFetch()(`${base}/api/health`, {
+      const res = await fetchWithOptionalTimeout(getFetch(), `${base}/api/health`, {
         method: 'GET',
         headers: { Accept: 'application/json' }
-      });
+      }, 2000);
       if (!res || !res.ok) return null;
       return await res.json();
     } catch (e) {
@@ -148,8 +179,14 @@ export class CampusApiClient {
     };
 
     const token = this.getToken();
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
+    const tokenOwner = this.getTokenUserId();
+    if (token && tokenOwner && currentUserId && String(tokenOwner) !== String(currentUserId)) {
+      this.clearToken();
+    }
+
+    const activeToken = this.getToken();
+    if (activeToken) {
+      headers.Authorization = `Bearer ${activeToken}`;
     }
     if (currentUserId) {
       headers['X-Campus-User-Id'] = String(currentUserId);
@@ -200,10 +237,16 @@ export class CampusApiClient {
   }
 
   async ensureDemoToken(userId) {
-    if (!userId || this.getToken()) return this.getToken();
+    if (!userId) return null;
+    const existingToken = this.getToken();
+    const existingOwner = this.getTokenUserId();
+    if (existingToken && (!existingOwner || String(existingOwner) === String(userId))) {
+      return existingToken;
+    }
     const res = await this.request('POST', '/api/auth/demo-token', { userId });
     if (res && res.ok && res.data && res.data.token) {
-      this.setToken(res.data.token);
+      const resolvedId = (res.data.user && res.data.user.id) ? res.data.user.id : userId;
+      this.setToken(res.data.token, resolvedId);
       return res.data.token;
     }
     return null;
