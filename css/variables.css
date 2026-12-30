@@ -4,6 +4,8 @@
  */
 
 :root {
+  color-scheme: light;
+
   /* Color Palette — Primary (LinkedIn Blue) */
   --color-primary-50: #e8f3ff;
   --color-primary-100: #d0e8ff;
@@ -168,6 +170,8 @@
 
 /* Dark Mode Tokens — LinkedIn Charcoal */
 [data-theme="dark"] {
+  color-scheme: dark;
+
   --color-primary: #378fe9;
   --color-primary-hover: #70b5f9;
   --color-primary-light: rgba(112, 181, 249, 0.16);

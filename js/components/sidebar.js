@@ -127,6 +127,7 @@ export function renderSidebar(mountElement, options = {}) {
   ensureBackdrop();
   attachSidebarListeners(mountElement);
   attachSidebarStyles();
+  setupSmartStickyRails();
 }
 
 export function renderMobileBottomNav(mountElement, options = {}) {
@@ -182,15 +183,68 @@ function attachSidebarListeners(mountElement) {
   });
 }
 
+let stickyRailsInitialized = false;
+let stickyRailResizeObserver = null;
+
+function syncStickyRails() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const rails = document.querySelectorAll('.sidebar-left, .sidebar-right');
+  if (!rails.length) return;
+
+  if (window.innerWidth <= 768) {
+    rails.forEach((rail) => { rail.style.top = ''; });
+    return;
+  }
+
+  const nav = document.querySelector('.navbar');
+  const navH = nav ? nav.offsetHeight : 56;
+  const topOffset = navH + 16;
+  const bottomGap = 16;
+  const vh = window.innerHeight;
+
+  rails.forEach((rail) => {
+    const h = rail.offsetHeight;
+    if (h + topOffset + bottomGap <= vh) {
+      rail.style.top = `${topOffset}px`;
+    } else {
+      rail.style.top = `${Math.min(topOffset, vh - h - bottomGap)}px`;
+    }
+  });
+}
+
+function setupSmartStickyRails() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+  if (!stickyRailsInitialized) {
+    stickyRailsInitialized = true;
+    window.addEventListener('resize', syncStickyRails);
+    if (typeof ResizeObserver === 'function') {
+      stickyRailResizeObserver = new ResizeObserver(() => syncStickyRails());
+    }
+  }
+
+  if (stickyRailResizeObserver) {
+    stickyRailResizeObserver.disconnect();
+    document.querySelectorAll('.sidebar-left, .sidebar-right').forEach((rail) => {
+      stickyRailResizeObserver.observe(rail);
+    });
+  }
+
+  syncStickyRails();
+  if (typeof window.requestAnimationFrame === 'function') {
+    window.requestAnimationFrame(syncStickyRails);
+  }
+}
+
 function attachSidebarStyles() {
   if (typeof document === 'undefined' || document.getElementById('sidebar-inline-styles')) return;
   const style = document.createElement('style');
   style.id = 'sidebar-inline-styles';
   style.textContent = `
-    .sidebar-nav { display: flex; flex-direction: column; gap: var(--space-3); }
+    .sidebar-nav { display: flex; flex-direction: column; gap: 10px; }
     .sidebar-drawer-header { display: flex; align-items: center; justify-content: space-between; padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-color); }
     .li-id-card { text-align: center; }
-    .li-id-cover { height: 58px; background: linear-gradient(125deg, #0a66c2 0%, #378fe9 55%, #004182 100%); }
+    .li-id-cover { height: 52px; background: linear-gradient(125deg, #0a66c2 0%, #378fe9 55%, #004182 100%); }
     .li-id-avatar-wrap { margin-top: -32px; display: flex; justify-content: center; }
     .li-id-avatar { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; border: 3px solid var(--bg-card); background: var(--bg-surface); }
     .li-id-body { padding: 10px 14px 12px; border-bottom: 1px solid var(--border-color-light); }
@@ -205,10 +259,10 @@ function attachSidebarStyles() {
     .li-id-quick { display: flex; flex-direction: column; padding: 4px 0; }
     .li-id-quick-btn { display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: var(--font-xs); font-weight: 600; color: var(--text-primary); background: none; border: none; cursor: pointer; text-align: left; }
     .li-id-quick-btn:hover { background: var(--bg-surface-hover); color: var(--color-primary); }
-    .li-nav-card { padding: 10px 8px; }
+    .li-nav-card { padding: 8px; }
     .sidebar-section-title { font-size: 0.7rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 10px 6px; }
     .sidebar-menu { display: flex; flex-direction: column; gap: 1px; list-style: none; margin: 0; padding: 0; }
-    .sidebar-link { display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-size: var(--font-xs); font-weight: 500; color: var(--text-secondary); border-radius: var(--radius-sm); text-decoration: none; transition: background var(--transition-fast), color var(--transition-fast); }
+    .sidebar-link { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: var(--font-xs); font-weight: 500; color: var(--text-secondary); border-radius: var(--radius-sm); text-decoration: none; transition: background var(--transition-fast), color var(--transition-fast); }
     .sidebar-link:hover { background: var(--bg-surface-hover); color: var(--text-primary); }
     .sidebar-link.active { background: var(--color-primary-light); color: var(--color-primary); font-weight: 600; }
     .coursework-tag-cloud { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 8px 4px; }

@@ -11,6 +11,14 @@
   background-color: var(--bg-body);
 }
 
+/* Keep sticky navbar pinned for the entire page height */
+#navbarMount {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-index-sticky);
+  width: 100%;
+}
+
 /* Global Container */
 .container {
   width: 100%;
@@ -25,6 +33,7 @@
 .app-layout {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--right-sidebar-width);
+  align-items: start;
   gap: var(--space-5);
   max-width: var(--max-content-width);
   margin: 0 auto;
@@ -36,11 +45,11 @@
 /* Left Navigation Column */
 .sidebar-left {
   position: sticky;
-  top: calc(var(--navbar-height) + var(--space-5));
-  height: fit-content;
-  max-height: calc(100vh - var(--navbar-height) - var(--space-6));
-  overflow-y: auto;
-  scrollbar-width: thin;
+  top: calc(var(--navbar-height) + var(--space-4));
+  align-self: start;
+  height: auto;
+  max-height: none;
+  overflow: visible;
 }
 
 /* Center Content Column */
@@ -54,26 +63,22 @@
 /* Right Widget / Sponsored Column */
 .sidebar-right {
   position: sticky;
-  top: calc(var(--navbar-height) + var(--space-5));
-  height: fit-content;
-  max-height: calc(100vh - var(--navbar-height) - var(--space-6));
-  overflow-y: auto;
-  scrollbar-width: thin;
+  top: calc(var(--navbar-height) + var(--space-4));
+  align-self: start;
+  height: auto;
+  max-height: none;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
 
-/* Custom Scrollbars for Sidebars */
-.sidebar-left::-webkit-scrollbar,
-.sidebar-right::-webkit-scrollbar {
-  width: 6px;
-}
-
-.sidebar-left::-webkit-scrollbar-thumb,
-.sidebar-right::-webkit-scrollbar-thumb {
-  background-color: var(--border-color-strong);
-  border-radius: var(--radius-full);
+/* Prevent flex children inside columns from vertically squishing or clipping */
+.main-content > *,
+.sidebar-left > *,
+.sidebar-right > *,
+.sidebar-nav > * {
+  flex-shrink: 0;
 }
 
 /* ==========================================================================
@@ -194,6 +199,8 @@ body.modal-open {
     bottom: 0;
     width: 280px;
     height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
     background-color: var(--bg-surface);
     box-shadow: var(--shadow-xl);
     z-index: calc(var(--z-index-drawer) + 1);
@@ -322,6 +329,6 @@ body.modal-open {
   .app-layout--two-col { grid-template-columns: 240px minmax(0, 1fr); }
 }
 
-/* Global overflow safety */
-html, body { max-width: 100%; overflow-x: hidden; }
+/* Global overflow safety (clip preserves position: sticky unlike hidden) */
+html, body { max-width: 100%; overflow-x: clip; }
 img, svg, video { max-width: 100%; }
