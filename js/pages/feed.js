@@ -424,11 +424,11 @@ function renderOpportunitiesWidget() {
         const applied = uid && Array.isArray(o.applicantIds) && o.applicantIds.includes(uid);
         return `
           <li class="study-group-item">
-            <div class="study-group-meta" style="min-width:0;">
-              <span class="font-xs font-weight-semibold" style="display:block;">${escapeHtml(o.title)}</span>
+            <div class="study-group-meta" style="flex: 1; min-width: 0;">
+              <span class="font-xs font-weight-semibold" style="display:block; word-break: break-word;">${escapeHtml(o.title)}</span>
               <span class="font-xs text-muted">${escapeHtml(o.organization)} &bull; ${escapeHtml(o.type)}</span>
             </div>
-            <button type="button" class="btn ${applied ? 'btn-success' : 'btn-outline-primary'} btn-xs opp-widget-apply" data-id="${escapeHtml(o.id)}" ${applied ? 'disabled' : ''}>
+            <button type="button" class="btn ${applied ? 'btn-success' : 'btn-outline-primary'} btn-xs opp-widget-apply" style="flex-shrink: 0;" data-id="${escapeHtml(o.id)}" ${applied ? 'disabled' : ''}>
               ${applied ? 'Applied' : 'Apply'}
             </button>
           </li>

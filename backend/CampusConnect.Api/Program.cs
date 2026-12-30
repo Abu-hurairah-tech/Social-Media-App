@@ -89,7 +89,11 @@ if (frontendRoot is not null)
     });
     app.UseStaticFiles(new StaticFileOptions
     {
-        FileProvider = fileProvider
+        FileProvider = fileProvider,
+        OnPrepareResponse = ctx =>
+        {
+            ctx.Context.Response.Headers["Cache-Control"] = "no-cache, must-revalidate";
+        }
     });
     app.Logger.LogInformation("Serving CampusConnect frontend static files from {FrontendRoot}", frontendRoot);
 }
