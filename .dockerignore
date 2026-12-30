@@ -1,0 +1,16 @@
+.git
+.gitignore
+.agents
+.vscode
+.vs
+node_modules
+tests
+docs
+README.md
+**/bin
+**/obj
+**/App_Data
+**/*.log
+**/*.tmp
+.env
+.env.*

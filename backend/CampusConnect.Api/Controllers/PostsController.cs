@@ -48,6 +48,60 @@ public sealed class PostsController : ControllerBase
         return Ok(posts);
     }
 
+    [HttpGet("saved")]
+    public async Task<IActionResult> GetSaved()
+    {
+        var userId = HttpContext.ResolveActorUserId();
+        var savedPosts = await _store.ReadAsync(db =>
+        {
+            var user = db.Users.FirstOrDefault(u => u.Id == userId);
+            if (user?.SavedPostIds is null || user.SavedPostIds.Count == 0)
+                return new List<PostEntity>();
+
+            var set = new HashSet<string>(user.SavedPostIds, StringComparer.Ordinal);
+            return db.Posts
+                .Where(p => set.Contains(p.Id))
+                .OrderByDescending(p => p.CreatedAt)
+                .Select(p => p.Clone())
+                .ToList();
+        });
+
+        return Ok(savedPosts);
+    }
+
+    [HttpPost("{id}/bookmark")]
+    public async Task<IActionResult> ToggleBookmark(string id)
+    {
+        var userId = HttpContext.ResolveActorUserId();
+        var outcome = await _store.MutateAsync<(string Status, bool Saved, List<string> SavedPostIds)>(db =>
+        {
+            var postExists = db.Posts.Any(p => p.Id == id);
+            if (!postExists) return ("post_not_found", false, new List<string>());
+
+            var user = db.Users.FirstOrDefault(u => u.Id == userId);
+            if (user is null) return ("user_not_found", false, new List<string>());
+
+            user.SavedPostIds ??= new();
+            bool saved;
+            if (user.SavedPostIds.Contains(id, StringComparer.Ordinal))
+            {
+                user.SavedPostIds.Remove(id);
+                saved = false;
+            }
+            else
+            {
+                user.SavedPostIds.Insert(0, id);
+                saved = true;
+            }
+
+            return ("ok", saved, new List<string>(user.SavedPostIds));
+        });
+
+        if (outcome.Status == "post_not_found") return NotFound(new { message = $"Post '{id}' not found." });
+        if (outcome.Status == "user_not_found") return NotFound(new { message = "User not found." });
+        return Ok(new { success = true, postId = id, saved = outcome.Saved, savedPostIds = outcome.SavedPostIds });
+    }
+
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(string id)
     {
@@ -207,6 +261,16 @@ public sealed class PostsController : ControllerBase
                 foreach (var kv in post.Reactions)
                     kv.Value.Remove(userId);
                 list.Add(userId);
+
+                var actor = db.Users.FirstOrDefault(u => u.Id == userId);
+                JsonDataStore.AddNotificationUnsafe(
+                    db,
+                    post.AuthorId,
+                    userId,
+                    actor?.Name ?? "A peer",
+                    "reaction",
+                    $"reacted ({reactionType}) to your post: {post.Title}.",
+                    "index.html");
             }
 
             return post.Clone();
@@ -280,6 +344,17 @@ public sealed class PostsController : ControllerBase
             db.Comments.Add(comment);
             post.Comments.Add(comment);
             post.CommentsCount = post.Comments.Count;
+
+            var actor = db.Users.FirstOrDefault(u => u.Id == currentUserId);
+            JsonDataStore.AddNotificationUnsafe(
+                db,
+                post.AuthorId,
+                currentUserId,
+                actor?.Name ?? "A peer",
+                "comment",
+                $"commented on your post: {post.Title}.",
+                "index.html");
+
             return (StatusCodes.Status201Created, null, comment.Clone());
         });
 
@@ -440,6 +515,16 @@ public sealed class PostsController : ControllerBase
                     if (group is not null) group.PostCount++;
                 }
             }
+
+            var actor = db.Users.FirstOrDefault(u => u.Id == currentUserId);
+            JsonDataStore.AddNotificationUnsafe(
+                db,
+                post.AuthorId,
+                currentUserId,
+                actor?.Name ?? "A peer",
+                "share",
+                $"reposted your showcase: {post.Title}.",
+                "index.html");
 
             return (post.Clone(), newPost?.Clone());
         });

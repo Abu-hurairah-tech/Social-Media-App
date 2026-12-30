@@ -103,6 +103,15 @@ public sealed class OrdersController : ControllerBase
                 {
                     item.Status = "sold";
                     item.IsSold = true;
+                    var buyer = db.Users.FirstOrDefault(u => u.Id == currentUserId);
+                    JsonDataStore.AddNotificationUnsafe(
+                        db,
+                        item.SellerId,
+                        currentUserId,
+                        buyer?.Name ?? "A student",
+                        "order",
+                        $"purchased your listing: {item.Title}.",
+                        "pages/marketplace.html");
                 }
             }
 

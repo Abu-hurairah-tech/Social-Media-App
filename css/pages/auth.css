@@ -992,3 +992,15 @@
     justify-content: center;
   }
 }
+
+
+/* ==========================================================================
+   v3.0.0 LinkedIn-Class Auth Polish
+   ========================================================================== */
+.auth-body { background-color: var(--bg-body); }
+.auth-card { border-radius: var(--radius-md); border: 1px solid var(--border-color); box-shadow: var(--shadow-md); }
+.auth-hero-title { letter-spacing: -0.025em; }
+.text-gradient { color: var(--color-primary); background: none; -webkit-text-fill-color: initial; }
+.demo-user-chip { border-radius: var(--radius-md); border-color: var(--border-color); }
+.demo-user-chip:hover { border-color: var(--color-primary); background-color: var(--color-primary-light); }
+#loginSubmitBtn, #signupSubmitBtn { border-radius: var(--radius-full); font-weight: 600; }

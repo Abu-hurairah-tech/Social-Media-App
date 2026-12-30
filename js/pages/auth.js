@@ -262,6 +262,9 @@ export async function handleLogin(e) {
 
   const identifier = dom.loginIdentifier ? dom.loginIdentifier.value.trim() : '';
   const password = dom.loginPassword ? dom.loginPassword.value : '';
+  const twoFactorInput = document.getElementById('loginTwoFactorCode');
+  const twoFactorBox = document.getElementById('twoFactorChallengeBox');
+  const twoFactorCode = twoFactorInput ? twoFactorInput.value.trim() : '';
 
   let isValid = true;
 
@@ -282,8 +285,15 @@ export async function handleLogin(e) {
 
   // Attempt login via store (ASP.NET Core REST API when connected, LocalStorage fallback)
   const result = typeof store.loginAsync === 'function'
-    ? await store.loginAsync(identifier, password)
+    ? await store.loginAsync(identifier, password, twoFactorCode || null)
     : store.login(identifier, password);
+
+  if (result && result.requiresTwoFactor) {
+    if (twoFactorBox) twoFactorBox.classList.remove('hidden');
+    if (twoFactorInput) twoFactorInput.focus();
+    showAlert('info', 'Two-factor authentication is enabled. Enter your 6-digit code or recovery code to continue.');
+    return;
+  }
 
   if (result.success) {
     // Handle Remember Me

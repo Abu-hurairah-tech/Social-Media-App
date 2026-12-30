@@ -549,3 +549,12 @@
   .profile-tabs-card { padding: 0 var(--space-2); }
   .profile-tab-btn { padding: var(--space-3) var(--space-3); font-size: var(--font-xs); }
 }
+
+
+/* ==========================================================================
+   v3.0.0 LinkedIn-Class Profile Polish
+   ========================================================================== */
+.profile-header-card { border-radius: var(--radius-md); overflow: hidden; }
+.profile-cover-wrapper { background: linear-gradient(125deg, #0a66c2 0%, #378fe9 55%, #004182 100%); }
+.about-section-card { border-radius: var(--radius-md); }
+.js-endorse-skill-btn { min-height: 32px; padding: 2px 12px; }

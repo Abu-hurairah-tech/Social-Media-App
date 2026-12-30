@@ -71,6 +71,19 @@ public sealed class SecurityHeadersMiddleware
             headers["X-Frame-Options"] = "SAMEORIGIN";
             headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
             headers["X-Permitted-Cross-Domain-Policies"] = "none";
+            headers["X-XSS-Protection"] = "0";
+            headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+
+            if (!context.Request.Path.StartsWithSegments("/api/docs"))
+            {
+                headers["Content-Security-Policy"] =
+                    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'";
+            }
+            else
+            {
+                headers["Content-Security-Policy"] =
+                    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'";
+            }
 
             if (context.Request.Path.StartsWithSegments("/api"))
             {

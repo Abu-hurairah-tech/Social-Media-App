@@ -207,3 +207,17 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==========================================================================
+   v3.0.0 LinkedIn-Class Network Card Polish
+   ========================================================================== */
+.user-card, .friend-card, .directory-card {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  transition: box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+.user-card:hover, .friend-card:hover, .directory-card:hover {
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-color-strong);
+}

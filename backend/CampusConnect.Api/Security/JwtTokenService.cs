@@ -15,7 +15,10 @@ public sealed class JwtTokenService
 
     public JwtTokenService(IConfiguration configuration)
     {
-        var secret = configuration["Jwt:Secret"] ?? "CampusConnect-Fallback-HS256-Key-2026-DoNotUseInProd-123456";
+        var envSecret = Environment.GetEnvironmentVariable("CAMPUS_JWT_SECRET");
+        var secret = !string.IsNullOrWhiteSpace(envSecret)
+            ? envSecret
+            : configuration["Jwt:Secret"] ?? "CampusConnect-Fallback-HS256-Key-2026-DoNotUseInProd-123456";
         _secretBytes = Encoding.UTF8.GetBytes(secret);
         if (_secretBytes.Length < 32)
         {
@@ -26,7 +29,7 @@ public sealed class JwtTokenService
         _expiryHours = int.TryParse(configuration["Jwt:ExpiryHours"], out var hrs) && hrs > 0 ? hrs : 72;
     }
 
-    public string CreateToken(UserEntity user)
+    public string CreateToken(UserEntity user, string? sessionId = null)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var exp = DateTimeOffset.UtcNow.AddHours(_expiryHours).ToUnixTimeSeconds();
@@ -51,11 +54,28 @@ public sealed class JwtTokenService
             ["exp"] = exp
         };
 
+        if (!string.IsNullOrWhiteSpace(sessionId))
+        {
+            payload["sid"] = sessionId;
+        }
+
         var headerSegment = Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(header));
         var payloadSegment = Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(payload));
         var signingInput = $"{headerSegment}.{payloadSegment}";
         var signature = ComputeHmacSha256(signingInput);
         return $"{signingInput}.{signature}";
+    }
+
+    public static string GenerateRefreshToken()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(32);
+        return Base64UrlEncode(bytes);
+    }
+
+    public static string HashRefreshToken(string refreshToken)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken ?? string.Empty));
+        return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
     public ClaimsPrincipal? ValidateToken(string token)
@@ -124,6 +144,10 @@ public sealed class JwtTokenService
             if (root.TryGetProperty("studentId", out var sidEl) && sidEl.GetString() is { } sid)
             {
                 claims.Add(new Claim("studentId", sid));
+            }
+            if (root.TryGetProperty("sid", out var sessionEl) && sessionEl.GetString() is { } sessionId)
+            {
+                claims.Add(new Claim("sid", sessionId));
             }
 
             var identity = new ClaimsIdentity(claims, "Bearer");

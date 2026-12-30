@@ -17,7 +17,9 @@ import {
   initialGroups,
   initialMarketplace,
   initialAdCampaigns,
-  initialOrders
+  initialOrders,
+  initialNotifications,
+  initialOpportunities
 } from './mockData.js';
 import { apiClient } from '../services/apiClient.js';
 
@@ -113,6 +115,8 @@ export class StateManager {
           marketplace: Array.isArray(snapshot.marketplace) ? snapshot.marketplace : this.data.marketplace,
           adCampaigns: Array.isArray(snapshot.adCampaigns) ? snapshot.adCampaigns : this.data.adCampaigns,
           orders: Array.isArray(snapshot.orders) ? snapshot.orders : this.data.orders,
+          notifications: Array.isArray(snapshot.notifications) ? snapshot.notifications : (this.data.notifications || []),
+          opportunities: Array.isArray(snapshot.opportunities) ? snapshot.opportunities : (this.data.opportunities || []),
           lastUpdated: snapshot.lastUpdated || new Date().toISOString()
         };
 
@@ -128,6 +132,8 @@ export class StateManager {
         this.publish('marketplace:updated', this.data.marketplace);
         this.publish('ads:updated', this.data.adCampaigns);
         this.publish('orders:updated', this.data.orders);
+        this.publish('notifications:updated', this.getNotifications());
+        this.publish('opportunities:updated', this.getOpportunities());
         this.publish('friendRequests:updated', this.getFriendRequests());
         this.publish('conversations:updated', this.getConversations());
         this.publish('user:updated', this.getCurrentUser());
@@ -159,6 +165,8 @@ export class StateManager {
       marketplace: Array.isArray(initialMarketplace) ? [...initialMarketplace] : [],
       adCampaigns: Array.isArray(initialAdCampaigns) ? [...initialAdCampaigns] : [],
       orders: Array.isArray(initialOrders) ? [...initialOrders] : [],
+      notifications: Array.isArray(initialNotifications) ? [...initialNotifications] : [],
+      opportunities: Array.isArray(initialOpportunities) ? [...initialOpportunities] : [],
       lastUpdated: new Date().toISOString()
     };
   }
@@ -197,7 +205,9 @@ export class StateManager {
         groups: Array.isArray(parsed.groups) ? parsed.groups : defaultState.groups,
         marketplace: Array.isArray(parsed.marketplace) ? parsed.marketplace : defaultState.marketplace,
         adCampaigns: Array.isArray(parsed.adCampaigns) ? parsed.adCampaigns : defaultState.adCampaigns,
-        orders: Array.isArray(parsed.orders) ? parsed.orders : defaultState.orders
+        orders: Array.isArray(parsed.orders) ? parsed.orders : defaultState.orders,
+        notifications: Array.isArray(parsed.notifications) ? parsed.notifications : defaultState.notifications,
+        opportunities: Array.isArray(parsed.opportunities) ? parsed.opportunities : defaultState.opportunities
       };
     } catch (e) {
       this.saveState(defaultState);
@@ -412,7 +422,7 @@ export class StateManager {
     return { success: true, message: 'Account registered successfully.', user: newUser, token };
   }
 
-  async loginAsync(emailOrStudentId, password) {
+  async loginAsync(emailOrStudentId, password, twoFactorCode = null) {
     if (!emailOrStudentId || !password) {
       return { success: false, message: 'Email or Student ID and password are required.' };
     }
@@ -422,9 +432,12 @@ export class StateManager {
       if (health && health.status === 'healthy') {
         this.backendConnected = true;
         this.backendInfo = health;
-        const res = await apiClient.login(emailOrStudentId.trim(), password);
+        const res = await apiClient.login(emailOrStudentId.trim(), password, twoFactorCode);
+        if (res && res.status === 202 && res.data && res.data.requiresTwoFactor) {
+          return res.data;
+        }
         if (res && res.ok && res.data && res.data.success && res.data.user) {
-          if (res.data.token) apiClient.setToken(res.data.token, res.data.user.id);
+          if (res.data.token) apiClient.setToken(res.data.token, res.data.user.id, res.data.refreshToken || null);
           const idx = this.data.users.findIndex((u) => u.id === res.data.user.id);
           if (idx > -1) {
             this.data.users[idx] = { ...this.data.users[idx], ...res.data.user };
@@ -438,7 +451,7 @@ export class StateManager {
           this.publish('auth:changed', res.data.user);
           return res.data;
         }
-        if (res && res.status === 401) {
+        if (res && (res.status === 401 || res.status === 423 || res.status === 429)) {
           return (res.data && res.data.message)
             ? res.data
             : { success: false, message: 'Invalid email/student ID or password.' };
@@ -461,7 +474,7 @@ export class StateManager {
         this.backendInfo = health;
         const res = await apiClient.register(userData);
         if (res && res.ok && res.data && res.data.success && res.data.user) {
-          if (res.data.token) apiClient.setToken(res.data.token, res.data.user.id);
+          if (res.data.token) apiClient.setToken(res.data.token, res.data.user.id, res.data.refreshToken || null);
           const idx = this.data.users.findIndex((u) => u.id === res.data.user.id);
           if (idx > -1) {
             this.data.users[idx] = { ...this.data.users[idx], ...res.data.user };
@@ -488,10 +501,13 @@ export class StateManager {
   }
 
   logout() {
-    this.data.currentUserId = null;
-    if (apiClient && typeof apiClient.clearToken === 'function') {
+    if (this.backendConnected && apiClient && typeof apiClient.logoutServer === 'function') {
+      const p = apiClient.logoutServer();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } else if (apiClient && typeof apiClient.clearToken === 'function') {
       apiClient.clearToken();
     }
+    this.data.currentUserId = null;
     this.saveState();
     this.publish('auth:logout', null);
     this.publish('auth:changed', null);
@@ -1273,6 +1289,179 @@ export class StateManager {
       this.publish('ads:updated', this.data.adCampaigns);
     }
     return newOrder;
+  }
+
+  // ==========================================================================
+  // v3.0.0: Notifications, Bookmarks, Skill Endorsements & Opportunities
+  // ==========================================================================
+
+  getNotifications() {
+    const uid = this.data.currentUserId;
+    const list = Array.isArray(this.data.notifications) ? this.data.notifications : [];
+    return list
+      .filter((n) => !uid || n.userId === uid)
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }
+
+  getUnreadNotificationsCount() {
+    return this.getNotifications().filter((n) => !n.isRead).length;
+  }
+
+  markNotificationRead(notificationId) {
+    if (!Array.isArray(this.data.notifications)) return;
+    const target = this.data.notifications.find((n) => n.id === notificationId);
+    if (!target) return;
+    target.isRead = true;
+    this.saveState();
+    this._syncApi('POST', `/api/notifications/${encodeURIComponent(notificationId)}/read`);
+    this.publish('notifications:updated', this.getNotifications());
+  }
+
+  markAllNotificationsRead() {
+    if (!Array.isArray(this.data.notifications)) return;
+    const uid = this.data.currentUserId;
+    this.data.notifications.forEach((n) => {
+      if (!uid || n.userId === uid) n.isRead = true;
+    });
+    this.saveState();
+    this._syncApi('POST', '/api/notifications/read-all');
+    this.publish('notifications:updated', this.getNotifications());
+  }
+
+  getSavedPostIds() {
+    const user = this.getCurrentUser();
+    if (!user) return [];
+    return Array.isArray(user.savedPostIds) ? user.savedPostIds : [];
+  }
+
+  isPostBookmarked(postId) {
+    return this.getSavedPostIds().includes(postId);
+  }
+
+  getSavedPosts() {
+    const saved = new Set(this.getSavedPostIds());
+    return this.data.posts
+      .filter((p) => saved.has(p.id))
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }
+
+  toggleBookmark(postId) {
+    const user = this.getCurrentUser();
+    if (!user) return false;
+    if (!Array.isArray(user.savedPostIds)) user.savedPostIds = [];
+    const idx = user.savedPostIds.indexOf(postId);
+    let saved = false;
+    if (idx >= 0) {
+      user.savedPostIds.splice(idx, 1);
+      saved = false;
+    } else {
+      user.savedPostIds.unshift(postId);
+      saved = true;
+    }
+    this.saveState();
+    this._syncApi('POST', `/api/posts/${encodeURIComponent(postId)}/bookmark`);
+    this.publish('bookmarks:updated', user.savedPostIds);
+    this.publish('user:updated', user);
+    return saved;
+  }
+
+  endorseSkill(targetUserId, skill) {
+    const current = this.getCurrentUser();
+    if (!current || !skill || current.id === targetUserId) return null;
+    const target = this.data.users.find((u) => u.id === targetUserId);
+    if (!target) return null;
+
+    if (!target.skillEndorsements || typeof target.skillEndorsements !== 'object') {
+      target.skillEndorsements = {};
+    }
+    const existingKey = Object.keys(target.skillEndorsements).find(
+      (k) => k.toLowerCase() === String(skill).toLowerCase()
+    ) || skill;
+    if (!Array.isArray(target.skillEndorsements[existingKey])) {
+      target.skillEndorsements[existingKey] = [];
+    }
+
+    const list = target.skillEndorsements[existingKey];
+    const idx = list.indexOf(current.id);
+    let endorsed = false;
+    if (idx >= 0) {
+      list.splice(idx, 1);
+      endorsed = false;
+    } else {
+      list.push(current.id);
+      endorsed = true;
+    }
+    this.saveState();
+    this._syncApi('POST', `/api/users/${encodeURIComponent(targetUserId)}/skills/endorse`, { skill: existingKey });
+    this.publish('user:updated', target);
+    return { endorsed, count: list.length, user: target };
+  }
+
+  getOpportunities(filterType = 'all', query = '') {
+    let list = Array.isArray(this.data.opportunities) ? [...this.data.opportunities] : [];
+    if (filterType && filterType !== 'all') {
+      list = list.filter((o) => String(o.type || '').toLowerCase() === filterType.toLowerCase());
+    }
+    if (query && query.trim()) {
+      const q = query.trim().toLowerCase();
+      list = list.filter((o) =>
+        (o.title && o.title.toLowerCase().includes(q)) ||
+        (o.organization && o.organization.toLowerCase().includes(q)) ||
+        (o.description && o.description.toLowerCase().includes(q)) ||
+        (Array.isArray(o.requiredSkills) && o.requiredSkills.some((s) => s.toLowerCase().includes(q)))
+      );
+    }
+    return list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }
+
+  createOpportunity(data = {}) {
+    const current = this.getCurrentUser();
+    const opp = {
+      id: 'opp_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      title: String(data.title || '').trim(),
+      organization: String(data.organization || '').trim(),
+      type: data.type || 'Internship',
+      location: String(data.location || 'Campus / Hybrid').trim(),
+      stipend: String(data.stipend || 'Academic Credit').trim(),
+      description: String(data.description || '').trim(),
+      deadline: data.deadline || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+      requiredSkills: Array.isArray(data.requiredSkills) ? data.requiredSkills : [],
+      postedById: current ? current.id : 'u1',
+      postedByName: current ? current.name : 'Campus Member',
+      applicantIds: [],
+      createdAt: new Date().toISOString()
+    };
+    if (!Array.isArray(this.data.opportunities)) this.data.opportunities = [];
+    this.data.opportunities.unshift(opp);
+    this.saveState();
+    this._syncApi('POST', '/api/opportunities', opp);
+    this.publish('opportunities:updated', this.data.opportunities);
+    return opp;
+  }
+
+  applyToOpportunity(oppId) {
+    const current = this.getCurrentUser();
+    if (!current || !Array.isArray(this.data.opportunities)) return null;
+    const opp = this.data.opportunities.find((o) => o.id === oppId);
+    if (!opp) return null;
+    if (!Array.isArray(opp.applicantIds)) opp.applicantIds = [];
+    const newlyApplied = !opp.applicantIds.includes(current.id);
+    if (newlyApplied) opp.applicantIds.push(current.id);
+    this.saveState();
+    this._syncApi('POST', `/api/opportunities/${encodeURIComponent(oppId)}/apply`);
+    this.publish('opportunities:updated', this.data.opportunities);
+    return { newlyApplied, opportunity: opp };
+  }
+
+  deleteOpportunity(oppId) {
+    if (!Array.isArray(this.data.opportunities)) return false;
+    const idx = this.data.opportunities.findIndex((o) => o.id === oppId);
+    if (idx === -1) return false;
+    this.data.opportunities.splice(idx, 1);
+    this.saveState();
+    this._syncApi('DELETE', `/api/opportunities/${encodeURIComponent(oppId)}`);
+    this.publish('opportunities:updated', this.data.opportunities);
+    return true;
   }
 }
 

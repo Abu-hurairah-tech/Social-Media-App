@@ -691,6 +691,76 @@ export const mockData = {
       status: "Completed",
       createdAt: "2026-10-31T14:20:00Z"
     }
+  ],
+
+  notifications: [
+    { id: "n1", userId: "u1", actorId: "u5", actorName: "Liam Gallagher", type: "connection", message: "sent you a connection request.", link: "pages/friends.html", isRead: false, createdAt: "2026-11-04T10:00:00Z" },
+    { id: "n2", userId: "u1", actorId: "u2", actorName: "Elena Rostova", type: "endorsement", message: "endorsed your skill Distributed Systems.", link: "pages/profile.html", isRead: false, createdAt: "2026-11-04T14:15:00Z" },
+    { id: "n3", userId: "u1", actorId: "u3", actorName: "Marcus Vance", type: "comment", message: "commented on your post: Distributed Raft Consensus Engine Implementation.", link: "index.html", isRead: false, createdAt: "2026-11-04T15:30:00Z" },
+    { id: "n4", userId: "u1", actorId: "u4", actorName: "Priya Sharma", type: "reaction", message: "celebrated your coursework showcase.", link: "index.html", isRead: true, createdAt: "2026-11-03T18:05:00Z" }
+  ],
+
+  opportunities: [
+    {
+      id: "opp1",
+      title: "Undergraduate Research Assistant — Distributed Consensus",
+      organization: "Pacific Systems Lab",
+      type: "Research",
+      location: "Campus Science Center (Hybrid)",
+      stipend: "$22/hr • 12 hrs/wk",
+      description: "Collaborate with doctoral researchers on Byzantine fault-tolerant state machine replication benchmarks in Go and Rust.",
+      deadline: "2026-11-28",
+      requiredSkills: ["Go", "Distributed Systems", "C++"],
+      postedById: "u1",
+      postedByName: "Harry Thorne",
+      applicantIds: ["u5"],
+      createdAt: "2026-11-01T12:00:00Z"
+    },
+    {
+      id: "opp2",
+      title: "ML Vision Engineering Intern (Spring 2027)",
+      organization: "Data Science Institute",
+      type: "Internship",
+      location: "Data Science Tower • On-site",
+      stipend: "$28/hr • Paid Internship",
+      description: "Optimize 3D medical segmentation pipelines with TensorRT quantization and benchmark latency on edge GPUs.",
+      deadline: "2026-12-05",
+      requiredSkills: ["PyTorch", "Python", "Computer Vision"],
+      postedById: "u2",
+      postedByName: "Elena Rostova",
+      applicantIds: ["u3"],
+      createdAt: "2026-11-02T14:00:00Z"
+    },
+    {
+      id: "opp3",
+      title: "CS-501 Teaching Fellow — Spring Cohort",
+      organization: "School of Computing",
+      type: "TA",
+      location: "Founders Hall & Remote Office Hours",
+      stipend: "Tuition Credit + $1,800",
+      description: "Lead weekly lab sessions, review distributed systems architecture submissions, and mentor senior capstone teams.",
+      deadline: "2026-12-10",
+      requiredSkills: ["ASP.NET Core", "Distributed Systems", "JavaScript"],
+      postedById: "u3",
+      postedByName: "Marcus Vance",
+      applicantIds: [],
+      createdAt: "2026-11-03T09:30:00Z"
+    },
+    {
+      id: "opp4",
+      title: "Campus Security Auditing Fellowship",
+      organization: "Cyber Defense Lab",
+      type: "Fellowship",
+      location: "Remote / Lab Hours",
+      stipend: "$2,500 Grant",
+      description: "Audit student-built web APIs, verify OAuth/JWT flows, and co-author the Fall 2026 security posture whitepaper.",
+      deadline: "2026-12-18",
+      requiredSkills: ["Rust", "Network Protocols", "Formal Verification"],
+      postedById: "u5",
+      postedByName: "Liam Gallagher",
+      applicantIds: ["u4"],
+      createdAt: "2026-11-04T11:00:00Z"
+    }
   ]
 };
 
@@ -704,6 +774,8 @@ export const initialGroups = mockData.groups;
 export const initialMarketplace = mockData.marketplace;
 export const initialAdCampaigns = mockData.adCampaigns;
 export const initialOrders = mockData.orders;
+export const initialNotifications = mockData.notifications;
+export const initialOpportunities = mockData.opportunities;
 
 mockData.initialUsers = initialUsers;
 mockData.initialPosts = initialPosts;
@@ -715,5 +787,7 @@ mockData.initialGroups = initialGroups;
 mockData.initialMarketplace = initialMarketplace;
 mockData.initialAdCampaigns = initialAdCampaigns;
 mockData.initialOrders = initialOrders;
+mockData.initialNotifications = initialNotifications;
+mockData.initialOpportunities = initialOpportunities;
 
 export default mockData;

@@ -98,6 +98,14 @@ public sealed class FriendsController : ControllerBase
             };
 
             db.FriendRequests.Add(entity);
+            JsonDataStore.AddNotificationUnsafe(
+                db,
+                targetId,
+                senderId,
+                sender.Name,
+                "connection",
+                "sent you a connection request.",
+                "pages/friends.html");
             return (StatusCodes.Status201Created, null, entity.Clone());
         });
 
@@ -135,6 +143,18 @@ public sealed class FriendsController : ControllerBase
                     sender.Friends.Add(req.ReceiverId);
                 if (receiver is not null && !receiver.Friends.Contains(req.SenderId))
                     receiver.Friends.Add(req.SenderId);
+
+                if (receiver is not null)
+                {
+                    JsonDataStore.AddNotificationUnsafe(
+                        db,
+                        req.SenderId,
+                        receiver.Id,
+                        receiver.Name,
+                        "connection",
+                        "accepted your connection request.",
+                        "pages/friends.html");
+                }
             }
             else
             {
