@@ -28,7 +28,7 @@ body {
   color: var(--text-primary);
   background-color: var(--bg-body);
   transition: background-color var(--transition-base), color var(--transition-base);
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Responsive Media */
