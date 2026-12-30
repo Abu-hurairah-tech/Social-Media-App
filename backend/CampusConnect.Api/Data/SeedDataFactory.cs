@@ -44,6 +44,14 @@ public static class SeedDataFactory
                     StudentId = "PU-2023-CS042", Gpa = "3.92", Location = "Campus Science Center, Lab 304",
                     Skills = new() { "Go", "C++", "Distributed Systems", "JavaScript", "ASP.NET Core", "Docker" },
                     Courses = new() { "CS501", "WT301", "PH510", "SEC550" }, Friends = new() { "u2", "u3", "u4" },
+                    SavedPostIds = new() { "p2", "p5" },
+                    OpenToOpportunities = true,
+                    SkillEndorsements = new()
+                    {
+                        ["Distributed Systems"] = new() { "u2", "u3", "u5" },
+                        ["Go"] = new() { "u2", "u5" },
+                        ["ASP.NET Core"] = new() { "u3", "u4" }
+                    },
                     CreatedAt = "2024-09-01T08:00:00Z"
                 },
                 new()
@@ -56,6 +64,13 @@ public static class SeedDataFactory
                     StudentId = "PU-2022-AI018", Gpa = "4.00", Location = "Data Science Tower, Room 512",
                     Skills = new() { "PyTorch", "Python", "Computer Vision", "TensorRT", "CUDA", "LaTeX" },
                     Courses = new() { "AI602", "DS520", "MATH502" }, Friends = new() { "u1", "u3", "u5" },
+                    OpenToOpportunities = true,
+                    SkillEndorsements = new()
+                    {
+                        ["PyTorch"] = new() { "u1", "u4" },
+                        ["Computer Vision"] = new() { "u1", "u3" },
+                        ["TensorRT"] = new() { "u1" }
+                    },
                     CreatedAt = "2024-09-01T09:00:00Z"
                 },
                 new()
@@ -68,6 +83,13 @@ public static class SeedDataFactory
                     StudentId = "PU-2024-SE089", Gpa = "3.78", Location = "Founders Hall, East Wing",
                     Skills = new() { "JavaScript", "HTML5", "CSS3", "Node.js", "ROS 2", "C#" },
                     Courses = new() { "WT301", "ROB401", "CS201" }, Friends = new() { "u1", "u2", "u4" },
+                    OpenToOpportunities = true,
+                    SkillEndorsements = new()
+                    {
+                        ["JavaScript"] = new() { "u1", "u2" },
+                        ["CSS3"] = new() { "u1" },
+                        ["ROS 2"] = new() { "u4" }
+                    },
                     CreatedAt = "2024-09-02T10:00:00Z"
                 },
                 new()
@@ -80,6 +102,12 @@ public static class SeedDataFactory
                     StudentId = "PU-2023-BI031", Gpa = "3.88", Location = "Biotech Pavilion, Suite 102",
                     Skills = new() { "Python", "R", "Nextflow", "BLAST", "Statistical Genetics", "Linux" },
                     Courses = new() { "BIO420", "STAT401", "CS302" }, Friends = new() { "u1", "u3", "u5" },
+                    OpenToOpportunities = true,
+                    SkillEndorsements = new()
+                    {
+                        ["Nextflow"] = new() { "u2", "u5" },
+                        ["Python"] = new() { "u1", "u2" }
+                    },
                     CreatedAt = "2024-09-02T11:00:00Z"
                 },
                 new()
@@ -92,6 +120,12 @@ public static class SeedDataFactory
                     StudentId = "PU-2022-CY009", Gpa = "3.95", Location = "Cyber Defense Lab, Basement Level",
                     Skills = new() { "Rust", "Network Protocols", "Formal Verification", "Wireshark", "Reverse Engineering" },
                     Courses = new() { "SEC550", "CS501", "NET410" }, Friends = new() { "u2", "u4" },
+                    OpenToOpportunities = true,
+                    SkillEndorsements = new()
+                    {
+                        ["Formal Verification"] = new() { "u1", "u2" },
+                        ["Rust"] = new() { "u1" }
+                    },
                     CreatedAt = "2024-09-03T12:00:00Z"
                 }
             },
@@ -217,6 +251,82 @@ public static class SeedDataFactory
             {
                 new() { Id = "ord-1001", TransactionId = "TXN-SEED1001", UserId = "u1", ItemId = "item3", ItemIds = new() { "item3" }, ItemTitle = "Deep Learning with PyTorch (Stevens, Antiga)", Amount = 35.00, PaymentMethod = "Student Campus Card (Ending 4042)", DeliveryType = "Campus Pickup (Science Center)", Status = "Completed", CreatedAt = "2026-10-31T14:20:00Z" }
             },
+            Notifications = new List<NotificationEntity>
+            {
+                new() { Id = "n1", UserId = "u1", ActorId = "u5", ActorName = "Liam Gallagher", Type = "connection", Message = "sent you a connection request.", Link = "pages/friends.html", IsRead = false, CreatedAt = "2026-11-04T10:00:00Z" },
+                new() { Id = "n2", UserId = "u1", ActorId = "u2", ActorName = "Elena Rostova", Type = "endorsement", Message = "endorsed your skill Distributed Systems.", Link = "pages/profile.html", IsRead = false, CreatedAt = "2026-11-04T14:15:00Z" },
+                new() { Id = "n3", UserId = "u1", ActorId = "u3", ActorName = "Marcus Vance", Type = "comment", Message = "commented on your post: Distributed Raft Consensus Engine Implementation.", Link = "index.html", IsRead = false, CreatedAt = "2026-11-04T15:30:00Z" },
+                new() { Id = "n4", UserId = "u1", ActorId = "u4", ActorName = "Priya Sharma", Type = "reaction", Message = "celebrated your coursework showcase.", Link = "index.html", IsRead = true, CreatedAt = "2026-11-03T18:05:00Z" }
+            },
+            Opportunities = new List<OpportunityEntity>
+            {
+                new()
+                {
+                    Id = "opp1",
+                    Title = "Undergraduate Research Assistant — Distributed Consensus",
+                    Organization = "Pacific Systems Lab",
+                    Type = "Research",
+                    Location = "Campus Science Center (Hybrid)",
+                    Stipend = "$22/hr • 12 hrs/wk",
+                    Description = "Collaborate with doctoral researchers on Byzantine fault-tolerant state machine replication benchmarks in Go and Rust.",
+                    Deadline = "2026-11-28",
+                    RequiredSkills = new() { "Go", "Distributed Systems", "C++" },
+                    PostedById = "u1",
+                    PostedByName = "Harry Thorne",
+                    ApplicantIds = new() { "u5" },
+                    CreatedAt = "2026-11-01T12:00:00Z"
+                },
+                new()
+                {
+                    Id = "opp2",
+                    Title = "ML Vision Engineering Intern (Spring 2027)",
+                    Organization = "Data Science Institute",
+                    Type = "Internship",
+                    Location = "Data Science Tower • On-site",
+                    Stipend = "$28/hr • Paid Internship",
+                    Description = "Optimize 3D medical segmentation pipelines with TensorRT quantization and benchmark latency on edge GPUs.",
+                    Deadline = "2026-12-05",
+                    RequiredSkills = new() { "PyTorch", "Python", "Computer Vision" },
+                    PostedById = "u2",
+                    PostedByName = "Elena Rostova",
+                    ApplicantIds = new() { "u3" },
+                    CreatedAt = "2026-11-02T14:00:00Z"
+                },
+                new()
+                {
+                    Id = "opp3",
+                    Title = "CS-501 Teaching Fellow — Spring Cohort",
+                    Organization = "School of Computing",
+                    Type = "TA",
+                    Location = "Founders Hall & Remote Office Hours",
+                    Stipend = "Tuition Credit + $1,800",
+                    Description = "Lead weekly lab sessions, review distributed systems architecture submissions, and mentor senior capstone teams.",
+                    Deadline = "2026-12-10",
+                    RequiredSkills = new() { "ASP.NET Core", "Distributed Systems", "JavaScript" },
+                    PostedById = "u3",
+                    PostedByName = "Marcus Vance",
+                    ApplicantIds = new(),
+                    CreatedAt = "2026-11-03T09:30:00Z"
+                },
+                new()
+                {
+                    Id = "opp4",
+                    Title = "Campus Security Auditing Fellowship",
+                    Organization = "Cyber Defense Lab",
+                    Type = "Fellowship",
+                    Location = "Remote / Lab Hours",
+                    Stipend = "$2,500 Grant",
+                    Description = "Audit student-built web APIs, verify OAuth/JWT flows, and co-author the Fall 2026 security posture whitepaper.",
+                    Deadline = "2026-12-18",
+                    RequiredSkills = new() { "Rust", "Network Protocols", "Formal Verification" },
+                    PostedById = "u5",
+                    PostedByName = "Liam Gallagher",
+                    ApplicantIds = new() { "u4" },
+                    CreatedAt = "2026-11-04T11:00:00Z"
+                }
+            },
+            Sessions = new List<UserSessionEntity>(),
+            SecurityAuditLogs = new List<SecurityAuditEntity>(),
             LastUpdated = DateTime.UtcNow.ToString("O")
         };
     }

@@ -313,10 +313,29 @@ function renderAboutTab(user) {
     <div class="card about-section-card">
       <h3 class="font-base font-weight-bold">Skills &amp; Enrolled Courses</h3>
       <div>
-        <div class="font-xs font-weight-semibold text-muted mb-2">Technical Competencies</div>
-        <div class="skills-cloud">
+        <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+          <div class="font-xs font-weight-semibold text-muted">Technical Competencies &amp; Endorsements</div>
+          ${user.openToOpportunities !== false ? '<span class="badge badge-success badge-xs">Open to Research &amp; Internships</span>' : ''}
+        </div>
+        <div class="skills-cloud" style="flex-direction: column; gap: 8px;">
           ${skills.length
-            ? skills.map((s) => `<span class="badge badge-secondary">${escapeHtml(s)}</span>`).join('')
+            ? skills.map((s) => {
+              const current = state.getCurrentUser();
+              const isOwn = current && current.id === user.id;
+              const endorsements = (user.skillEndorsements && typeof user.skillEndorsements === 'object') ? user.skillEndorsements : {};
+              const matchedKey = Object.keys(endorsements).find((k) => k.toLowerCase() === s.toLowerCase());
+              const endorsers = matchedKey && Array.isArray(endorsements[matchedKey]) ? endorsements[matchedKey] : [];
+              const hasEndorsed = current && endorsers.includes(current.id);
+              return `
+                <div class="flex items-center justify-between gap-2" style="padding: 8px 10px; border: 1px solid var(--border-color-light); border-radius: var(--radius-md); background: var(--bg-surface-subtle);">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-sm font-weight-semibold">${escapeHtml(s)}</span>
+                    <span class="badge badge-primary badge-xs">${endorsers.length} endorsement${endorsers.length === 1 ? '' : 's'}</span>
+                  </div>
+                  ${!isOwn ? `<button type="button" class="btn ${hasEndorsed ? 'btn-success' : 'btn-outline-primary'} btn-xs js-endorse-skill-btn" data-skill="${escapeHtml(s)}">${hasEndorsed ? '&#10003; Endorsed' : '+ Endorse'}</button>` : ''}
+                </div>
+              `;
+            }).join('')
             : '<span class="font-xs text-muted">No skills listed</span>'}
         </div>
       </div>
@@ -330,6 +349,17 @@ function renderAboutTab(user) {
       </div>
     </div>
   `;
+
+  container.querySelectorAll('.js-endorse-skill-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const skill = btn.getAttribute('data-skill');
+      if (typeof state.endorseSkill === 'function') {
+        state.endorseSkill(user.id, skill);
+        const refreshed = state.getUserById(user.id) || user;
+        renderAboutTab(refreshed);
+      }
+    });
+  });
 }
 
 function renderFriendsTab(user) {

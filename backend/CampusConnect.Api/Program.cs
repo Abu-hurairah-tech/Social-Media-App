@@ -18,14 +18,30 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.Never;
     });
 
+var allowedOriginsEnv = Environment.GetEnvironmentVariable("CAMPUS_ALLOWED_ORIGINS");
+var allowedOrigins = string.IsNullOrWhiteSpace(allowedOriginsEnv)
+    ? Array.Empty<string>()
+    : allowedOriginsEnv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("CampusCors", policy =>
     {
-        policy
-            .AllowAnyOrigin()
-            .AllowAnyHeader()
-            .AllowAnyMethod();
+        if (allowedOrigins.Length > 0)
+        {
+            policy
+                .WithOrigins(allowedOrigins)
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .AllowCredentials();
+        }
+        else
+        {
+            policy
+                .AllowAnyOrigin()
+                .AllowAnyHeader()
+                .AllowAnyMethod();
+        }
     });
 });
 
@@ -34,9 +50,17 @@ builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton<JsonDataStore>();
 
 var configuredUrls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+var portEnv = Environment.GetEnvironmentVariable("PORT");
 if (string.IsNullOrWhiteSpace(configuredUrls) && !args.Any(a => a.StartsWith("--urls", StringComparison.OrdinalIgnoreCase)))
 {
-    builder.WebHost.UseUrls("http://localhost:5000");
+    if (!string.IsNullOrWhiteSpace(portEnv) && int.TryParse(portEnv, out var port) && port > 0 && port <= 65535)
+    {
+        builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+    }
+    else
+    {
+        builder.WebHost.UseUrls("http://localhost:5000");
+    }
 }
 
 var app = builder.Build();
@@ -70,6 +94,7 @@ if (frontendRoot is not null)
     app.Logger.LogInformation("Serving CampusConnect frontend static files from {FrontendRoot}", frontendRoot);
 }
 
+app.UseMiddleware<RateLimitingMiddleware>();
 app.UseMiddleware<JwtAuthMiddleware>();
 app.MapControllers();
 

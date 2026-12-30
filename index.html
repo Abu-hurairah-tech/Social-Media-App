@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CampusConnect — Academic Coursework Showcase</title>
+  <title>CampusConnect — Professional Academic Network</title>
 
   <!-- Core Design Tokens & Modular Stylesheets -->
   <link rel="stylesheet" href="css/variables.css">
@@ -152,10 +152,11 @@
 
         <!-- Feed Filter Navigation Tabs -->
         <nav class="feed-filter-tabs card" aria-label="Coursework Feed Category Filters">
-          <button type="button" class="feed-filter-tab active" data-filter="all" aria-label="Filter All Coursework">All Coursework</button>
-          <button type="button" class="feed-filter-tab" data-filter="enrolled" aria-label="Filter My Enrolled Courses">My Enrolled Courses</button>
+          <button type="button" class="feed-filter-tab active" data-filter="all" aria-label="Filter All Coursework">All</button>
+          <button type="button" class="feed-filter-tab" data-filter="enrolled" aria-label="Filter My Enrolled Courses">My Courses</button>
           <button type="button" class="feed-filter-tab" data-filter="top" aria-label="Filter Top Rated">Top Rated</button>
-          <button type="button" class="feed-filter-tab" data-filter="projects" aria-label="Filter Project Showcases">Project Showcases</button>
+          <button type="button" class="feed-filter-tab" data-filter="projects" aria-label="Filter Project Showcases">Projects</button>
+          <button type="button" class="feed-filter-tab" data-filter="saved" aria-label="Filter Saved Posts">Saved</button>
         </nav>
 
         <!-- Feed Posts Stream Container -->
@@ -166,6 +167,23 @@
 
       <!-- Right Column: Campus Widgets -->
       <aside class="sidebar-right feed-aside" role="complementary" aria-label="Campus Widgets and Activity">
+        <!-- Research & Internship Opportunities Widget -->
+        <div class="card widget-card opportunities-widget" id="opportunitiesWidget">
+          <div class="widget-header flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-primary">
+                <rect width="20" height="14" x="2" y="7" rx="2"></rect>
+                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+              </svg>
+              <h3 class="widget-title font-sm font-weight-semibold">Opportunities For You</h3>
+            </div>
+            <button type="button" class="btn btn-ghost btn-xs text-primary" id="openOpportunitiesWidgetBtn">View All</button>
+          </div>
+          <div class="widget-body" id="opportunitiesWidgetBody">
+            <!-- Rendered dynamically by feed.js -->
+          </div>
+        </div>
+
         <!-- Upcoming Coursework Deadlines Widget -->
         <div class="card widget-card deadlines-widget" id="deadlinesWidget">
           <div class="widget-header flex items-center justify-between">

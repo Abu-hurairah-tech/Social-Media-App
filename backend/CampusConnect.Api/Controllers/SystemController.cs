@@ -34,7 +34,10 @@ public sealed class SystemController : ControllerBase
             groups = db.Groups.Count,
             marketplace = db.Marketplace.Count,
             adCampaigns = db.AdCampaigns.Count,
-            orders = db.Orders.Count
+            orders = db.Orders.Count,
+            notifications = db.Notifications.Count,
+            opportunities = db.Opportunities.Count,
+            activeSessions = db.Sessions.Count(s => !s.IsRevoked)
         });
 
         return Ok(new
@@ -64,6 +67,7 @@ public sealed class SystemController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "System reset is disabled in this environment." });
         }
 
+        RateLimitingMiddleware.ResetAllBuckets();
         var viewerId = HttpContext.ResolveActorUserId();
         var snapshot = await _store.ResetToSeedAsync(viewerId);
         return Ok(snapshot);
@@ -76,16 +80,17 @@ public sealed class SystemController : ControllerBase
         var payload = new
         {
             name = "CampusConnect ASP.NET Core REST API",
-            version = "v2.1.0",
+            version = "v3.0.0",
             framework = $".NET {Environment.Version}",
-            auth = "HS256 Bearer JWT (PBKDF2-SHA256 password hashing, ownership & anti-spoofing enforcement)",
+            auth = "HS256 Bearer JWT + Rotating Refresh Tokens + Server-Side Session Revocation + RFC 6238 TOTP 2FA",
             security = new[]
             {
-                "Static asset allowlist blocking backend/, tests/, and dotfiles",
-                "Global JSON exception handling & strict request body cap (2 MB)",
-                "Thread-safe deep-cloned responses eliminating concurrent mutation races",
-                "X-Content-Type-Options, X-Frame-Options, Referrer-Policy, and no-store API headers",
-                "URI scheme & numeric finiteness sanitization across all user inputs"
+                "RFC 6238 TOTP Two-Factor Authentication with 6 single-use recovery codes",
+                "Refresh token rotation & immediate server-side JWT session revocation",
+                "5-attempt brute-force account lockout (423 Locked) & per-IP sliding-window rate limiting (429)",
+                "Security audit logging for sign-ins, lockouts, MFA events, password changes, and revocations",
+                "Content-Security-Policy, Permissions-Policy, X-Content-Type-Options, X-Frame-Options, and static asset allowlist",
+                "Thread-safe deep-cloned responses & 2 MB Kestrel payload cap"
             },
             endpoints
         };
@@ -115,13 +120,36 @@ public sealed class SystemController : ControllerBase
         new EndpointDoc("POST", "/api/auth/register", "Auth", "Register a new student account and issue HS256 JWT"),
         new EndpointDoc("POST", "/api/auth/demo-token", "Auth", "Issue a JWT for an existing seeded/demo userId"),
         new EndpointDoc("GET", "/api/auth/me", "Auth", "Return authenticated user profile (requires Bearer JWT)"),
+        new EndpointDoc("POST", "/api/auth/refresh", "Auth", "Rotate refresh token and issue new JWT"),
+        new EndpointDoc("POST", "/api/auth/logout", "Auth", "Revoke current session immediately"),
+        new EndpointDoc("POST", "/api/auth/logout-all", "Auth", "Revoke all active sessions for caller"),
+        new EndpointDoc("GET", "/api/auth/sessions", "Auth", "List active server-side sessions for caller"),
+        new EndpointDoc("DELETE", "/api/auth/sessions/{sessionId}", "Auth", "Revoke a specific active session"),
+        new EndpointDoc("GET", "/api/auth/audit-log", "Auth", "Fetch recent security audit events for caller"),
+        new EndpointDoc("POST", "/api/auth/2fa/setup", "Auth", "Generate pending RFC 6238 TOTP secret & otpauth URI"),
+        new EndpointDoc("POST", "/api/auth/2fa/enable", "Auth", "Verify TOTP code, enable 2FA, and return 6 recovery codes"),
+        new EndpointDoc("POST", "/api/auth/2fa/disable", "Auth", "Disable 2FA with password or valid TOTP/recovery code"),
         new EndpointDoc("POST", "/api/auth/change-password", "Auth", "Change password for authenticated user (requires Bearer JWT)"),
+
+        new EndpointDoc("GET", "/api/notifications", "Notifications", "List notifications & unread count for caller"),
+        new EndpointDoc("POST", "/api/notifications/{id}/read", "Notifications", "Mark single notification as read"),
+        new EndpointDoc("POST", "/api/notifications/read-all", "Notifications", "Mark all caller notifications as read"),
+
+        new EndpointDoc("GET", "/api/opportunities?type=&q=", "Opportunities", "List Research/Internship/TA/Fellowship opportunities"),
+        new EndpointDoc("POST", "/api/opportunities", "Opportunities", "Publish a new campus opportunity"),
+        new EndpointDoc("POST", "/api/opportunities/{id}/apply", "Opportunities", "Easy Apply to opportunity & notify poster"),
+        new EndpointDoc("DELETE", "/api/opportunities/{id}", "Opportunities", "Delete opportunity (poster only)"),
+
+        new EndpointDoc("GET", "/api/search?q=", "Search", "Unified cross-entity search across users, posts, groups, marketplace, and opportunities"),
 
         new EndpointDoc("GET", "/api/users?q=&major=", "Users", "Search registered student directory"),
         new EndpointDoc("GET", "/api/users/{id}", "Users", "Fetch single user profile"),
         new EndpointDoc("PUT", "/api/users/{id}", "Users", "Update own academic profile fields (syncs marketplace sellerName)"),
+        new EndpointDoc("POST", "/api/users/{id}/skills/endorse", "Users", "Toggle peer skill endorsement & notify owner"),
 
         new EndpointDoc("GET", "/api/posts?userId=&category=&groupId=", "Posts", "List coursework posts (newest first)"),
+        new EndpointDoc("GET", "/api/posts/saved", "Posts", "List bookmarked/saved posts for caller"),
+        new EndpointDoc("POST", "/api/posts/{id}/bookmark", "Posts", "Toggle bookmark on a coursework post"),
         new EndpointDoc("GET", "/api/posts/{id}", "Posts", "Fetch single post"),
         new EndpointDoc("POST", "/api/posts", "Posts", "Create coursework post"),
         new EndpointDoc("PUT", "/api/posts/{id}", "Posts", "Edit own coursework post"),
@@ -200,7 +228,7 @@ public sealed class SystemController : ControllerBase
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CampusConnect API Explorer — v2.1.0</title>
+  <title>CampusConnect API Explorer — v3.0.0</title>
   <style>
     :root { color-scheme: light dark; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
     body { margin: 0; padding: 24px; background: #0f172a; color: #e2e8f0; }
@@ -229,8 +257,8 @@ public sealed class SystemController : ControllerBase
   <div class="wrap">
     <div class="header">
       <div>
-        <h1>CampusConnect ASP.NET Core REST API (v2.1.0)</h1>
-        <div class="sub">Running on .NET {{WebUtility.HtmlEncode(Environment.Version.ToString())}} &bull; HS256 JWT + PBKDF2-SHA256 &bull; {{endpoints.Length}} Endpoints</div>
+        <h1>CampusConnect ASP.NET Core REST API (v3.0.0)</h1>
+        <div class="sub">Running on .NET {{WebUtility.HtmlEncode(Environment.Version.ToString())}} &bull; HS256 JWT + TOTP 2FA + Refresh Rotation &bull; {{endpoints.Length}} Endpoints</div>
       </div>
       <div class="actions">
         <a class="btn alt" href="/api/docs?format=json">Raw JSON</a>
