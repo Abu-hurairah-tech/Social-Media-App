@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CampusConnect.Api.Models;
@@ -10,6 +11,7 @@ public sealed class JsonDataStore
     private static readonly string[] ReactionKeys = { "like", "heart", "celebrate", "idea", "thinking" };
 
     private readonly SemaphoreSlim _lock = new(1, 1);
+    private readonly ConcurrentDictionary<string, bool> _activeSessions = new(StringComparer.Ordinal);
     private readonly string _dbPath;
     private readonly PasswordHasher _passwordHasher;
     private readonly ILogger<JsonDataStore> _logger;
@@ -59,6 +61,7 @@ public sealed class JsonDataStore
                     {
                         NormalizeAndRepairDatabase(loaded);
                         _database = loaded;
+                        SyncActiveSessionsUnsafe(_database);
                         _initialized = true;
                         return;
                     }
@@ -71,6 +74,7 @@ public sealed class JsonDataStore
 
             _database = SeedDataFactory.Create(_passwordHasher);
             NormalizeAndRepairDatabase(_database);
+            SyncActiveSessionsUnsafe(_database);
             await PersistUnsafeAsync();
             _initialized = true;
         }
@@ -102,6 +106,7 @@ public sealed class JsonDataStore
         {
             var result = mutator(_database);
             _database.LastUpdated = DateTime.UtcNow.ToString("O");
+            SyncActiveSessionsUnsafe(_database);
             await PersistUnsafeAsync();
             return result;
         }
@@ -109,6 +114,13 @@ public sealed class JsonDataStore
         {
             _lock.Release();
         }
+    }
+
+    public bool IsSessionActive(string? sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+            return false;
+        return _activeSessions.TryGetValue(sessionId, out var active) && active;
     }
 
     public async Task<BootstrapResponse> ResetToSeedAsync(string? viewerUserId = null)
@@ -119,6 +131,7 @@ public sealed class JsonDataStore
             EnsureDirectory();
             _database = SeedDataFactory.Create(_passwordHasher);
             NormalizeAndRepairDatabase(_database);
+            SyncActiveSessionsUnsafe(_database);
             _initialized = true;
             await PersistUnsafeAsync();
             return BuildBootstrapUnsafe(viewerUserId);
@@ -126,6 +139,97 @@ public sealed class JsonDataStore
         finally
         {
             _lock.Release();
+        }
+    }
+
+    public static void AddNotificationUnsafe(
+        CampusDatabase db,
+        string recipientUserId,
+        string actorId,
+        string actorName,
+        string type,
+        string message,
+        string link = "index.html")
+    {
+        if (string.IsNullOrWhiteSpace(recipientUserId) ||
+            string.Equals(recipientUserId, actorId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        db.Notifications ??= new();
+        db.Notifications.Insert(0, new NotificationEntity
+        {
+            Id = $"n_{Guid.NewGuid().ToString("N")[..8]}",
+            UserId = recipientUserId,
+            ActorId = actorId,
+            ActorName = string.IsNullOrWhiteSpace(actorName) ? "Campus Member" : actorName,
+            Type = type,
+            Message = message,
+            Link = link,
+            IsRead = false,
+            CreatedAt = DateTime.UtcNow.ToString("O")
+        });
+
+        // Cap notifications at 100 per recipient
+        var userCount = 0;
+        for (var i = db.Notifications.Count - 1; i >= 0; i--)
+        {
+            if (string.Equals(db.Notifications[i].UserId, recipientUserId, StringComparison.Ordinal))
+                userCount++;
+        }
+        if (userCount > 100)
+        {
+            var removed = 0;
+            var toRemove = userCount - 100;
+            for (var i = db.Notifications.Count - 1; i >= 0 && removed < toRemove; i--)
+            {
+                if (string.Equals(db.Notifications[i].UserId, recipientUserId, StringComparison.Ordinal))
+                {
+                    db.Notifications.RemoveAt(i);
+                    removed++;
+                }
+            }
+        }
+    }
+
+    public static void AddAuditLogUnsafe(
+        CampusDatabase db,
+        string userId,
+        string eventType,
+        string details,
+        string? ipAddress = null,
+        string? userAgent = null)
+    {
+        db.SecurityAuditLogs ??= new();
+        db.SecurityAuditLogs.Insert(0, new SecurityAuditEntity
+        {
+            Id = $"aud_{Guid.NewGuid().ToString("N")[..8]}",
+            UserId = userId ?? string.Empty,
+            EventType = eventType,
+            Details = details,
+            IpAddress = string.IsNullOrWhiteSpace(ipAddress) ? "unknown" : ipAddress,
+            UserAgent = InputSanitizer.ClampText(userAgent, 180, string.Empty),
+            CreatedAt = DateTime.UtcNow.ToString("O")
+        });
+
+        if (db.SecurityAuditLogs.Count > 200)
+        {
+            db.SecurityAuditLogs.RemoveRange(200, db.SecurityAuditLogs.Count - 200);
+        }
+    }
+
+    private void SyncActiveSessionsUnsafe(CampusDatabase db)
+    {
+        _activeSessions.Clear();
+        if (db.Sessions is null) return;
+        var now = DateTimeOffset.UtcNow;
+        foreach (var s in db.Sessions)
+        {
+            if (!s.IsRevoked && (!DateTimeOffset.TryParse(s.ExpiresAt, out var exp) || exp > now))
+            {
+                _activeSessions[s.Id] = true;
+            }
         }
     }
 
@@ -152,6 +256,15 @@ public sealed class JsonDataStore
             Marketplace = _database.Marketplace.OrderByDescending(i => i.CreatedAt).Select(i => i.Clone()).ToList(),
             AdCampaigns = _database.AdCampaigns.Select(a => a.Clone()).ToList(),
             Orders = _database.Orders.OrderByDescending(o => o.CreatedAt).Select(o => o.Clone()).ToList(),
+            Notifications = _database.Notifications
+                .Where(n => string.Equals(n.UserId, effectiveViewer, StringComparison.Ordinal))
+                .OrderByDescending(n => n.CreatedAt)
+                .Select(n => n.Clone())
+                .ToList(),
+            Opportunities = _database.Opportunities
+                .OrderByDescending(o => o.CreatedAt)
+                .Select(o => o.Clone())
+                .ToList(),
             LastUpdated = _database.LastUpdated
         };
     }
@@ -168,12 +281,25 @@ public sealed class JsonDataStore
         db.Marketplace ??= new();
         db.AdCampaigns ??= new();
         db.Orders ??= new();
+        db.Notifications ??= new();
+        db.Opportunities ??= new();
+        db.Sessions ??= new();
+        db.SecurityAuditLogs ??= new();
 
         foreach (var user in db.Users)
         {
             user.Skills ??= new();
             user.Courses ??= new();
             user.Friends ??= new();
+            user.SavedPostIds ??= new();
+            user.SkillEndorsements ??= new();
+            user.RecoveryCodes ??= new();
+        }
+
+        foreach (var opp in db.Opportunities)
+        {
+            opp.RequiredSkills ??= new();
+            opp.ApplicantIds ??= new();
         }
 
         foreach (var comment in db.Comments)
@@ -271,6 +397,29 @@ public sealed class JsonDataStore
         var tempPath = $"{_dbPath}.{Guid.NewGuid():N}.tmp";
         var json = JsonSerializer.Serialize(_database, _jsonOptions);
         await File.WriteAllTextAsync(tempPath, json);
-        File.Move(tempPath, _dbPath, overwrite: true);
+
+        try
+        {
+            const int maxAttempts = 5;
+            for (var attempt = 0; attempt < maxAttempts; attempt++)
+            {
+                try
+                {
+                    File.Move(tempPath, _dbPath, overwrite: true);
+                    return;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < maxAttempts - 1)
+                {
+                    await Task.Delay(15 * (attempt + 1));
+                }
+            }
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                try { File.Delete(tempPath); } catch { }
+            }
+        }
     }
 }

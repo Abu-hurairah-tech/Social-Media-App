@@ -1,14 +1,14 @@
 /**
- * Academic Coursework Showcase — ASP.NET Core REST API Client
+ * CampusConnect — ASP.NET Core REST API Client (v3.0.0)
  * js/services/apiClient.js
  *
- * Zero-dependency Fetch API client connecting the vanilla ES6 frontend to the
- * ASP.NET Core (.NET 10) backend with automatic base URL discovery, JWT token
- * persistence, user-scoped token safety, and graceful offline fallback for
- * static/Node.js test sandboxes.
+ * Zero-dependency Fetch API client with JWT + rotating refresh token support,
+ * session revocation, RFC 6238 TOTP 2FA endpoints, global search, and graceful
+ * offline fallback for static/Node.js E2E test sandboxes.
  */
 
 export const AUTH_TOKEN_KEY = 'ACADEMIC_SHOWCASE_AUTH_TOKEN';
+export const REFRESH_TOKEN_KEY = 'ACADEMIC_SHOWCASE_REFRESH_TOKEN';
 export const AUTH_USER_KEY = 'ACADEMIC_SHOWCASE_AUTH_USER_ID';
 export const API_URL_KEY = 'ACADEMIC_SHOWCASE_API_URL';
 
@@ -60,8 +60,10 @@ export class CampusApiClient {
   constructor() {
     this.baseUrl = null;
     this.token = safeStorageGet(AUTH_TOKEN_KEY) || null;
+    this.refreshToken = safeStorageGet(REFRESH_TOKEN_KEY) || null;
     this.tokenUserId = safeStorageGet(AUTH_USER_KEY) || null;
     this.discovered = false;
+    this._refreshInFlight = null;
   }
 
   isBrowserSupported() {
@@ -69,32 +71,39 @@ export class CampusApiClient {
   }
 
   getToken() {
-    if (!this.token) {
-      this.token = safeStorageGet(AUTH_TOKEN_KEY);
-    }
+    if (!this.token) this.token = safeStorageGet(AUTH_TOKEN_KEY);
     return this.token;
   }
 
+  getRefreshToken() {
+    if (!this.refreshToken) this.refreshToken = safeStorageGet(REFRESH_TOKEN_KEY);
+    return this.refreshToken;
+  }
+
   getTokenUserId() {
-    if (!this.tokenUserId) {
-      this.tokenUserId = safeStorageGet(AUTH_USER_KEY);
-    }
+    if (!this.tokenUserId) this.tokenUserId = safeStorageGet(AUTH_USER_KEY);
     return this.tokenUserId;
   }
 
-  setToken(token, userId = null) {
+  setToken(token, userId = null, refreshToken = undefined) {
     this.token = token || null;
     safeStorageSet(AUTH_TOKEN_KEY, this.token);
     if (userId !== null && userId !== undefined) {
       this.tokenUserId = String(userId);
       safeStorageSet(AUTH_USER_KEY, this.tokenUserId);
     }
+    if (refreshToken !== undefined) {
+      this.refreshToken = refreshToken || null;
+      safeStorageSet(REFRESH_TOKEN_KEY, this.refreshToken);
+    }
   }
 
   clearToken() {
     this.token = null;
+    this.refreshToken = null;
     this.tokenUserId = null;
     safeStorageSet(AUTH_TOKEN_KEY, null);
+    safeStorageSet(REFRESH_TOKEN_KEY, null);
     safeStorageSet(AUTH_USER_KEY, null);
   }
 
@@ -109,16 +118,11 @@ export class CampusApiClient {
       candidates.push(String(window.CAMPUS_API_BASE_URL).replace(/\/+$/, ''));
     }
     const storedUrl = safeStorageGet(API_URL_KEY);
-    if (storedUrl) {
-      candidates.push(String(storedUrl).replace(/\/+$/, ''));
-    }
+    if (storedUrl) candidates.push(String(storedUrl).replace(/\/+$/, ''));
 
-    // Same-origin relative path (works seamlessly when hosted by ASP.NET Core Kestrel)
     if (typeof window !== 'undefined' && window.location && /^https?:/i.test(window.location.protocol)) {
       candidates.push('');
     }
-
-    // Fallback when frontend is served from a separate static server port while .NET runs on :5000
     candidates.push('http://localhost:5000');
 
     const uniqueCandidates = [];
@@ -140,9 +144,7 @@ export class CampusApiClient {
             return candidate;
           }
         }
-      } catch (e) {
-        // Candidate unreachable or timed out; try next
-      }
+      } catch (e) {}
     }
 
     this.discovered = true;
@@ -167,17 +169,45 @@ export class CampusApiClient {
     }
   }
 
-  async request(method, path, body = undefined, currentUserId = null) {
+  async tryRefreshSession() {
+    const rt = this.getRefreshToken();
+    if (!rt || this.baseUrl === null) return false;
+    if (this._refreshInFlight) return this._refreshInFlight;
+
+    this._refreshInFlight = (async () => {
+      try {
+        const res = await getFetch()(`${this.baseUrl}/api/auth/refresh`, {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken: rt })
+        });
+        if (!res || !res.ok) {
+          this.clearToken();
+          return false;
+        }
+        const data = await res.json();
+        if (data && data.token) {
+          const resolvedId = data.user && data.user.id ? data.user.id : this.getTokenUserId();
+          this.setToken(data.token, resolvedId, data.refreshToken || null);
+          return true;
+        }
+        return false;
+      } catch (e) {
+        return false;
+      } finally {
+        this._refreshInFlight = null;
+      }
+    })();
+
+    return this._refreshInFlight;
+  }
+
+  async request(method, path, body = undefined, currentUserId = null, isRetry = false) {
     if (!this.isBrowserSupported()) return null;
-    if (!this.discovered) {
-      await this.discoverBaseUrl();
-    }
+    if (!this.discovered) await this.discoverBaseUrl();
     if (this.baseUrl === null) return null;
 
-    const headers = {
-      Accept: 'application/json'
-    };
-
+    const headers = { Accept: 'application/json' };
     const token = this.getToken();
     const tokenOwner = this.getTokenUserId();
     if (token && tokenOwner && currentUserId && String(tokenOwner) !== String(currentUserId)) {
@@ -185,18 +215,10 @@ export class CampusApiClient {
     }
 
     const activeToken = this.getToken();
-    if (activeToken) {
-      headers.Authorization = `Bearer ${activeToken}`;
-    }
-    if (currentUserId) {
-      headers['X-Campus-User-Id'] = String(currentUserId);
-    }
+    if (activeToken) headers.Authorization = `Bearer ${activeToken}`;
+    if (currentUserId) headers['X-Campus-User-Id'] = String(currentUserId);
 
-    const fetchOptions = {
-      method,
-      headers
-    };
-
+    const fetchOptions = { method, headers };
     if (body !== undefined && method !== 'GET' && method !== 'HEAD') {
       headers['Content-Type'] = 'application/json';
       fetchOptions.body = JSON.stringify(body);
@@ -206,6 +228,14 @@ export class CampusApiClient {
       const res = await getFetch()(`${this.baseUrl}${path}`, fetchOptions);
       if (!res) return null;
 
+      // Auto-rotate refresh token once on 401 for non-auth endpoints
+      if (res.status === 401 && !isRetry && !path.startsWith('/api/auth/login') && !path.startsWith('/api/auth/refresh') && !path.startsWith('/api/auth/logout')) {
+        const refreshed = await this.tryRefreshSession();
+        if (refreshed) {
+          return await this.request(method, path, body, currentUserId, true);
+        }
+      }
+
       let data = null;
       try {
         data = await res.json();
@@ -213,10 +243,7 @@ export class CampusApiClient {
         data = null;
       }
 
-      if (!res.ok) {
-        return { ok: false, status: res.status, data };
-      }
-
+      if (!res.ok) return { ok: false, status: res.status, data };
       return { ok: true, status: res.status, data };
     } catch (e) {
       return null;
@@ -228,12 +255,57 @@ export class CampusApiClient {
     return res && res.ok ? res.data : null;
   }
 
-  async login(identifier, password) {
-    return await this.request('POST', '/api/auth/login', { identifier, password });
+  async login(identifier, password, twoFactorCode = null) {
+    const payload = { identifier, password };
+    if (twoFactorCode) payload.twoFactorCode = twoFactorCode;
+    return await this.request('POST', '/api/auth/login', payload);
   }
 
   async register(userData) {
     return await this.request('POST', '/api/auth/register', userData);
+  }
+
+  async logoutServer() {
+    const rt = this.getRefreshToken();
+    const res = await this.request('POST', '/api/auth/logout', { refreshToken: rt || undefined });
+    this.clearToken();
+    return res;
+  }
+
+  async logoutAll() {
+    return await this.request('POST', '/api/auth/logout-all', {});
+  }
+
+  async getSessions() {
+    return await this.request('GET', '/api/auth/sessions');
+  }
+
+  async revokeSession(sessionId) {
+    return await this.request('DELETE', `/api/auth/sessions/${encodeURIComponent(sessionId)}`);
+  }
+
+  async getAuditLog() {
+    return await this.request('GET', '/api/auth/audit-log');
+  }
+
+  async setupTwoFactor() {
+    return await this.request('POST', '/api/auth/2fa/setup', {});
+  }
+
+  async enableTwoFactor(code) {
+    return await this.request('POST', '/api/auth/2fa/enable', { code });
+  }
+
+  async disableTwoFactor(payload) {
+    return await this.request('POST', '/api/auth/2fa/disable', payload);
+  }
+
+  async changePassword(currentPassword, newPassword) {
+    return await this.request('POST', '/api/auth/change-password', { currentPassword, newPassword });
+  }
+
+  async search(query) {
+    return await this.request('GET', `/api/search?q=${encodeURIComponent(query || '')}`);
   }
 
   async ensureDemoToken(userId) {
@@ -246,7 +318,7 @@ export class CampusApiClient {
     const res = await this.request('POST', '/api/auth/demo-token', { userId });
     if (res && res.ok && res.data && res.data.token) {
       const resolvedId = (res.data.user && res.data.user.id) ? res.data.user.id : userId;
-      this.setToken(res.data.token, resolvedId);
+      this.setToken(res.data.token, resolvedId, res.data.refreshToken || null);
       return res.data.token;
     }
     return null;

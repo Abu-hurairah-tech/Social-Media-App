@@ -179,7 +179,10 @@ export function renderPostCard(post, options = {}) {
             </svg>
             <span>Showcase Code Implementation</span>
           </div>
-          <span class="font-mono font-xs text-muted">Coursework Snippet</span>
+          <div class="flex items-center gap-2">
+            <span class="font-mono font-xs text-muted">Coursework Snippet</span>
+            <button type="button" class="btn btn-ghost btn-xs btn-copy-code" data-post-id="${escapeHtml(post.id)}" aria-label="Copy code snippet">Copy</button>
+          </div>
         </div>
         <pre class="post-code-block"><code>${escapeHtml(post.codeSnippet)}</code></pre>
        </div>`
@@ -226,8 +229,9 @@ export function renderPostCard(post, options = {}) {
     </div>
   `;
 
-  // Determine active reaction user state
+  // Determine active reaction & bookmark user state
   const isLiked = userHasReacted('like') || userHasReacted('heart') || userHasReacted('celebrate') || userHasReacted('idea') || userHasReacted('thinking');
+  const isBookmarked = typeof state.isPostBookmarked === 'function' ? state.isPostBookmarked(post.id) : false;
 
   card.innerHTML = `
     <!-- Header: Author Avatar, Academic Semester, Coursework Pill, Timestamp -->
@@ -315,7 +319,14 @@ export function renderPostCard(post, options = {}) {
           <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
           <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
         </svg>
-        <span>Share</span>
+        <span>Repost</span>
+      </button>
+
+      <button type="button" class="post-action-btn btn-save-post ${isBookmarked ? 'active' : ''}" aria-label="${isBookmarked ? 'Remove bookmark' : 'Save post'}" id="btnSave-${post.id}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="${isBookmarked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2">
+          <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"></path>
+        </svg>
+        <span class="save-btn-label">${isBookmarked ? 'Saved' : 'Save'}</span>
       </button>
     </div>
 
@@ -367,7 +378,34 @@ function attachPostCardListeners(card, post, base = '') {
   const commentInput = card.querySelector(`#commentInput-${post.id}`);
   const commentsList = card.querySelector(`#commentsList-${post.id}`);
   const shareBtn = card.querySelector(`#btnShare-${post.id}`);
+  const saveBtn = card.querySelector(`#btnSave-${post.id}`);
+  const copyCodeBtn = card.querySelector('.btn-copy-code');
   const optionsBtn = card.querySelector('.btn-post-options');
+
+  if (copyCodeBtn) {
+    copyCodeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const snippet = post.codeSnippet || '';
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(snippet).catch(() => {});
+      }
+      copyCodeBtn.textContent = 'Copied!';
+      setTimeout(() => { copyCodeBtn.textContent = 'Copy'; }, 1600);
+    });
+  }
+
+  if (saveBtn) {
+    saveBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (typeof state.toggleBookmark !== 'function') return;
+      const saved = state.toggleBookmark(post.id);
+      saveBtn.classList.toggle('active', saved);
+      const svg = saveBtn.querySelector('svg');
+      if (svg) svg.setAttribute('fill', saved ? 'currentColor' : 'none');
+      const label = saveBtn.querySelector('.save-btn-label');
+      if (label) label.textContent = saved ? 'Saved' : 'Save';
+    });
+  }
 
   // 0. Post Options Menu Modal (View Profile, Copy Link, Delete Own Post)
   if (optionsBtn) {

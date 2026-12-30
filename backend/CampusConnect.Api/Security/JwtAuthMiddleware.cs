@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using CampusConnect.Api.Data;
 
 namespace CampusConnect.Api.Security;
 
@@ -11,7 +12,7 @@ public sealed class JwtAuthMiddleware
         _next = next;
     }
 
-    public async Task InvokeAsync(HttpContext context, JwtTokenService jwtService)
+    public async Task InvokeAsync(HttpContext context, JwtTokenService jwtService, JsonDataStore store)
     {
         var authHeader = context.Request.Headers.Authorization.FirstOrDefault();
         if (!string.IsNullOrWhiteSpace(authHeader) &&
@@ -21,7 +22,11 @@ public sealed class JwtAuthMiddleware
             var principal = jwtService.ValidateToken(token);
             if (principal is not null)
             {
-                context.User = principal;
+                var sid = principal.FindFirstValue("sid");
+                if (string.IsNullOrWhiteSpace(sid) || store.IsSessionActive(sid))
+                {
+                    context.User = principal;
+                }
             }
         }
 
@@ -33,6 +38,14 @@ public static class HttpContextUserExtensions
 {
     public static bool IsDemoSessionAllowed(this HttpContext context)
     {
+        var envOverride = Environment.GetEnvironmentVariable("CAMPUS_ALLOW_DEMO_SESSION");
+        if (!string.IsNullOrWhiteSpace(envOverride))
+            return string.Equals(envOverride.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+
+        var env = context.RequestServices.GetService<IWebHostEnvironment>();
+        if (env is not null && env.IsProduction())
+            return false;
+
         var config = context.RequestServices.GetService<IConfiguration>();
         return config?.GetValue("Auth:AllowDemoSession", true) ?? true;
     }
@@ -44,6 +57,14 @@ public static class HttpContextUserExtensions
 
         return context.User.FindFirstValue(ClaimTypes.NameIdentifier)
                ?? context.User.FindFirstValue("sub");
+    }
+
+    public static string? GetCurrentSessionId(this HttpContext context)
+    {
+        if (context.User.Identity?.IsAuthenticated != true)
+            return null;
+
+        return context.User.FindFirstValue("sid");
     }
 
     public static string ResolveActorUserId(this HttpContext context, string? requestedUserId = null, string defaultId = "u1")

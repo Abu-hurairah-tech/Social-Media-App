@@ -1233,3 +1233,39 @@
     transform: translateY(0);
   }
 }
+
+
+/* ==========================================================================
+   v3.0.0 LinkedIn-Class Visual Polish
+   ========================================================================== */
+.feed-main { gap: var(--space-3); }
+.composer-card { padding: var(--space-4); border-radius: var(--radius-md); }
+.composer-textarea { border-radius: var(--radius-lg); background-color: var(--bg-surface-subtle); }
+.composer-textarea:focus { background-color: var(--bg-surface); }
+.feed-filter-tabs { padding: 4px; border-radius: var(--radius-md); display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.feed-filter-tabs::-webkit-scrollbar { display: none; }
+.feed-filter-tab { border-radius: var(--radius-full); font-weight: 600; font-size: var(--font-xs); padding: 7px 14px; white-space: nowrap; flex-shrink: 0; }
+.feed-filter-tab.active { background-color: var(--color-accent); color: #ffffff; }
+.post-card { padding: var(--space-4); border-radius: var(--radius-md); }
+.post-action-tray { display: flex; align-items: center; gap: 2px; }
+.post-action-btn { border-radius: var(--radius-sm); font-size: var(--font-xs); font-weight: 600; padding: 8px 6px; min-height: 44px; }
+.post-action-btn.active { color: var(--color-primary); background-color: var(--color-primary-light); }
+.btn-copy-code { min-height: 28px; padding: 2px 10px; font-size: 0.7rem; border-radius: var(--radius-full); color: #93c5fd; }
+.btn-copy-code:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+.opportunities-widget .widget-header { padding-bottom: var(--space-2); }
+.study-group-item { align-items: center; gap: var(--space-2); }
+@media (max-width: 480px) {
+  .post-action-btn span { font-size: 0.72rem; }
+  .post-action-btn { gap: 4px; padding: 8px 4px; }
+}
+
+/* v3.0.1 Mobile Composer & Filter Bar Wrapping Fixes */
+.composer-footer { flex-wrap: wrap; gap: var(--space-2); }
+.composer-tools { flex-wrap: wrap; gap: var(--space-2); }
+@media (max-width: 520px) {
+  .composer-footer { flex-direction: column; align-items: stretch; }
+  .composer-tools { width: 100%; display: flex; flex-wrap: wrap; }
+  .composer-tool-btn { flex: 1 1 auto; justify-content: center; }
+  .btn-publish { width: 100%; justify-content: center; }
+  .feed-filter-tab { padding: 6px 10px; font-size: 0.72rem; }
+}

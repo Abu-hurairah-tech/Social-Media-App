@@ -20,29 +20,72 @@ public sealed class UserDto
     public List<string> Skills { get; set; } = new();
     public List<string> Courses { get; set; } = new();
     public List<string> Friends { get; set; } = new();
+    public List<string> SavedPostIds { get; set; } = new();
+    public Dictionary<string, List<string>> SkillEndorsements { get; set; } = new();
+    public bool OpenToOpportunities { get; set; }
+    public bool TwoFactorEnabled { get; set; }
     public string CreatedAt { get; set; } = string.Empty;
 
-    public static UserDto FromEntity(UserEntity u) => new()
+    public static UserDto FromEntity(UserEntity u)
     {
-        Id = u.Id,
-        Name = u.Name,
-        Email = u.Email,
-        Headline = u.Headline,
-        Major = u.Major,
-        Department = u.Department,
-        Semester = u.Semester,
-        University = u.University,
-        Year = u.Year,
-        Bio = u.Bio,
-        Avatar = u.Avatar,
-        CoverImage = u.CoverImage,
-        StudentId = u.StudentId,
-        Gpa = u.Gpa,
-        Location = u.Location,
-        Skills = new List<string>(u.Skills),
-        Courses = new List<string>(u.Courses),
-        Friends = new List<string>(u.Friends),
-        CreatedAt = u.CreatedAt
+        var endorsements = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        if (u.SkillEndorsements is not null)
+        {
+            foreach (var kv in u.SkillEndorsements)
+            {
+                endorsements[kv.Key] = kv.Value is not null ? new List<string>(kv.Value) : new List<string>();
+            }
+        }
+
+        return new()
+        {
+            Id = u.Id,
+            Name = u.Name,
+            Email = u.Email,
+            Headline = u.Headline,
+            Major = u.Major,
+            Department = u.Department,
+            Semester = u.Semester,
+            University = u.University,
+            Year = u.Year,
+            Bio = u.Bio,
+            Avatar = u.Avatar,
+            CoverImage = u.CoverImage,
+            StudentId = u.StudentId,
+            Gpa = u.Gpa,
+            Location = u.Location,
+            Skills = u.Skills is not null ? new List<string>(u.Skills) : new List<string>(),
+            Courses = u.Courses is not null ? new List<string>(u.Courses) : new List<string>(),
+            Friends = u.Friends is not null ? new List<string>(u.Friends) : new List<string>(),
+            SavedPostIds = u.SavedPostIds is not null ? new List<string>(u.SavedPostIds) : new List<string>(),
+            SkillEndorsements = endorsements,
+            OpenToOpportunities = u.OpenToOpportunities,
+            TwoFactorEnabled = u.TwoFactorEnabled,
+            CreatedAt = u.CreatedAt
+        };
+    }
+}
+
+public sealed class UserSessionDto
+{
+    public string Id { get; set; } = string.Empty;
+    public string UserAgent { get; set; } = string.Empty;
+    public string IpAddress { get; set; } = string.Empty;
+    public string CreatedAt { get; set; } = string.Empty;
+    public string LastUsedAt { get; set; } = string.Empty;
+    public string ExpiresAt { get; set; } = string.Empty;
+    public bool IsCurrent { get; set; }
+
+    public static UserSessionDto FromEntity(UserSessionEntity s, string? currentSessionId) => new()
+    {
+        Id = s.Id,
+        UserAgent = s.UserAgent,
+        IpAddress = s.IpAddress,
+        CreatedAt = s.CreatedAt,
+        LastUsedAt = s.LastUsedAt,
+        ExpiresAt = s.ExpiresAt,
+        IsCurrent = !string.IsNullOrWhiteSpace(currentSessionId) &&
+                    string.Equals(s.Id, currentSessionId, StringComparison.Ordinal)
     };
 }
 
@@ -51,6 +94,7 @@ public sealed class LoginRequest
     public string? Identifier { get; set; }
     public string? Email { get; set; }
     public string? Password { get; set; }
+    public string? TwoFactorCode { get; set; }
 }
 
 public sealed class RegisterRequest
@@ -86,6 +130,48 @@ public sealed class AuthResponse
     public string Message { get; set; } = string.Empty;
     public UserDto? User { get; set; }
     public string? Token { get; set; }
+    public string? RefreshToken { get; set; }
+    public string? SessionId { get; set; }
+    public bool RequiresTwoFactor { get; set; }
+}
+
+public sealed class RefreshTokenRequest
+{
+    public string? RefreshToken { get; set; }
+}
+
+public sealed class LogoutRequest
+{
+    public string? RefreshToken { get; set; }
+    public string? SessionId { get; set; }
+}
+
+public sealed class TwoFactorVerifyRequest
+{
+    public string? Code { get; set; }
+}
+
+public sealed class TwoFactorDisableRequest
+{
+    public string? Password { get; set; }
+    public string? Code { get; set; }
+}
+
+public sealed class EndorseSkillRequest
+{
+    public string? Skill { get; set; }
+}
+
+public sealed class CreateOpportunityRequest
+{
+    public string? Title { get; set; }
+    public string? Organization { get; set; }
+    public string? Type { get; set; }
+    public string? Location { get; set; }
+    public string? Stipend { get; set; }
+    public string? Description { get; set; }
+    public string? Deadline { get; set; }
+    public List<string>? RequiredSkills { get; set; }
 }
 
 public sealed class UpdateProfileRequest
@@ -104,6 +190,7 @@ public sealed class UpdateProfileRequest
     public string? Location { get; set; }
     public List<string>? Skills { get; set; }
     public List<string>? Courses { get; set; }
+    public bool? OpenToOpportunities { get; set; }
 }
 
 public sealed class CreatePostRequest
@@ -289,5 +376,7 @@ public sealed class BootstrapResponse
     public List<MarketplaceItemEntity> Marketplace { get; set; } = new();
     public List<AdCampaignEntity> AdCampaigns { get; set; } = new();
     public List<OrderEntity> Orders { get; set; } = new();
+    public List<NotificationEntity> Notifications { get; set; } = new();
+    public List<OpportunityEntity> Opportunities { get; set; } = new();
     public string LastUpdated { get; set; } = string.Empty;
 }

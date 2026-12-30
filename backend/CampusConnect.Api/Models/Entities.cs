@@ -12,6 +12,10 @@ public sealed class CampusDatabase
     public List<MarketplaceItemEntity> Marketplace { get; set; } = new();
     public List<AdCampaignEntity> AdCampaigns { get; set; } = new();
     public List<OrderEntity> Orders { get; set; } = new();
+    public List<NotificationEntity> Notifications { get; set; } = new();
+    public List<OpportunityEntity> Opportunities { get; set; } = new();
+    public List<UserSessionEntity> Sessions { get; set; } = new();
+    public List<SecurityAuditEntity> SecurityAuditLogs { get; set; } = new();
     public string LastUpdated { get; set; } = DateTime.UtcNow.ToString("O");
 }
 
@@ -36,6 +40,18 @@ public sealed class UserEntity
     public List<string> Skills { get; set; } = new();
     public List<string> Courses { get; set; } = new();
     public List<string> Friends { get; set; } = new();
+    public List<string> SavedPostIds { get; set; } = new();
+    public Dictionary<string, List<string>> SkillEndorsements { get; set; } = new();
+    public bool OpenToOpportunities { get; set; } = true;
+
+    // Enterprise security fields (never exposed in UserDto except TwoFactorEnabled)
+    public bool TwoFactorEnabled { get; set; }
+    public string? TwoFactorSecret { get; set; }
+    public string? PendingTwoFactorSecret { get; set; }
+    public List<string> RecoveryCodes { get; set; } = new();
+    public int FailedLoginAttempts { get; set; }
+    public string? LockoutEndUtc { get; set; }
+
     public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
 }
 
@@ -363,6 +379,114 @@ public sealed class OrderEntity
         PaymentMethod = PaymentMethod,
         DeliveryType = DeliveryType,
         Status = Status,
+        CreatedAt = CreatedAt
+    };
+}
+
+public sealed class UserSessionEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
+    public string RefreshTokenHash { get; set; } = string.Empty;
+    public string UserAgent { get; set; } = "Unknown Browser";
+    public string IpAddress { get; set; } = "unknown";
+    public bool IsRevoked { get; set; }
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+    public string LastUsedAt { get; set; } = DateTime.UtcNow.ToString("O");
+    public string ExpiresAt { get; set; } = DateTime.UtcNow.AddDays(30).ToString("O");
+
+    public UserSessionEntity Clone() => new()
+    {
+        Id = Id,
+        UserId = UserId,
+        RefreshTokenHash = RefreshTokenHash,
+        UserAgent = UserAgent,
+        IpAddress = IpAddress,
+        IsRevoked = IsRevoked,
+        CreatedAt = CreatedAt,
+        LastUsedAt = LastUsedAt,
+        ExpiresAt = ExpiresAt
+    };
+}
+
+public sealed class SecurityAuditEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
+    public string EventType { get; set; } = string.Empty;
+    public string Details { get; set; } = string.Empty;
+    public string IpAddress { get; set; } = "unknown";
+    public string UserAgent { get; set; } = string.Empty;
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+
+    public SecurityAuditEntity Clone() => new()
+    {
+        Id = Id,
+        UserId = UserId,
+        EventType = EventType,
+        Details = Details,
+        IpAddress = IpAddress,
+        UserAgent = UserAgent,
+        CreatedAt = CreatedAt
+    };
+}
+
+public sealed class NotificationEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
+    public string ActorId { get; set; } = string.Empty;
+    public string ActorName { get; set; } = string.Empty;
+    public string Type { get; set; } = "system";
+    public string Message { get; set; } = string.Empty;
+    public string Link { get; set; } = "#";
+    public bool IsRead { get; set; }
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+
+    public NotificationEntity Clone() => new()
+    {
+        Id = Id,
+        UserId = UserId,
+        ActorId = ActorId,
+        ActorName = ActorName,
+        Type = Type,
+        Message = Message,
+        Link = Link,
+        IsRead = IsRead,
+        CreatedAt = CreatedAt
+    };
+}
+
+public sealed class OpportunityEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Organization { get; set; } = string.Empty;
+    public string Type { get; set; } = "Internship";
+    public string Location { get; set; } = "Campus / Hybrid";
+    public string Stipend { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string Deadline { get; set; } = string.Empty;
+    public List<string> RequiredSkills { get; set; } = new();
+    public string PostedById { get; set; } = string.Empty;
+    public string PostedByName { get; set; } = string.Empty;
+    public List<string> ApplicantIds { get; set; } = new();
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+
+    public OpportunityEntity Clone() => new()
+    {
+        Id = Id,
+        Title = Title,
+        Organization = Organization,
+        Type = Type,
+        Location = Location,
+        Stipend = Stipend,
+        Description = Description,
+        Deadline = Deadline,
+        RequiredSkills = RequiredSkills is not null ? new List<string>(RequiredSkills) : new List<string>(),
+        PostedById = PostedById,
+        PostedByName = PostedByName,
+        ApplicantIds = ApplicantIds is not null ? new List<string>(ApplicantIds) : new List<string>(),
         CreatedAt = CreatedAt
     };
 }

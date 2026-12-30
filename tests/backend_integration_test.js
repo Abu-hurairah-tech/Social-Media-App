@@ -363,13 +363,174 @@ async function main() {
     assert.strictEqual(blank.json.name, 'Harry T. Renamed', 'Whitespace-only name must not blank existing name');
   });
 
-  await runTest('17. POST /api/system/reset restores clean seed database', async () => {
+  await runTest('17. Refresh token rotation & immediate JWT revocation on logout', async () => {
+    const login = await req('POST', '/api/auth/login', { identifier: 'harry@univ.edu', password: 'Password123!' });
+    assert.strictEqual(login.status, 200);
+    assert.ok(login.json.refreshToken, 'Login must issue refreshToken');
+    const oldJwt = login.json.token;
+    const oldRefresh = login.json.refreshToken;
+
+    const rotated = await req('POST', '/api/auth/refresh', { refreshToken: oldRefresh });
+    assert.strictEqual(rotated.status, 200);
+    assert.ok(rotated.json.refreshToken && rotated.json.refreshToken !== oldRefresh, 'Refresh token must rotate');
+
+    const replay = await req('POST', '/api/auth/refresh', { refreshToken: oldRefresh });
+    assert.strictEqual(replay.status, 401, 'Old rotated refresh token must be rejected');
+
+    const sessions = await req('GET', '/api/auth/sessions', undefined, rotated.json.token);
+    assert.strictEqual(sessions.status, 200);
+    assert.ok(Array.isArray(sessions.json) && sessions.json.length >= 1);
+
+    const logout = await req('POST', '/api/auth/logout', { refreshToken: rotated.json.refreshToken }, rotated.json.token);
+    assert.strictEqual(logout.status, 200);
+    assert.strictEqual(logout.json.revoked, true);
+
+    const afterRevoke = await req('GET', '/api/auth/me', undefined, rotated.json.token);
+    assert.strictEqual(afterRevoke.status, 401, 'JWT must be invalidated immediately after session revocation');
+    assert.ok(oldJwt.length > 0);
+  });
+
+  await runTest('18. RFC 6238 TOTP 2FA setup, enable, 202 challenge, recovery code login, and disable', async () => {
+    const login = await req('POST', '/api/auth/login', { identifier: 'elena@univ.edu', password: 'Password123!' });
+    assert.strictEqual(login.status, 200);
+    const token = login.json.token;
+
+    const setup = await req('POST', '/api/auth/2fa/setup', {}, token);
+    assert.strictEqual(setup.status, 200);
+    assert.ok(setup.json.secret && setup.json.otpAuthUri.startsWith('otpauth://totp/'));
+    assert.ok(setup.json.currentCodePreview, 'Dev mode should provide currentCodePreview');
+
+    const enabled = await req('POST', '/api/auth/2fa/enable', { code: setup.json.currentCodePreview }, token);
+    assert.strictEqual(enabled.status, 200);
+    assert.strictEqual(enabled.json.twoFactorEnabled, true);
+    assert.strictEqual(enabled.json.recoveryCodes.length, 6);
+
+    const challenge = await req('POST', '/api/auth/login', { identifier: 'elena@univ.edu', password: 'Password123!' });
+    assert.strictEqual(challenge.status, 202);
+    assert.strictEqual(challenge.json.requiresTwoFactor, true);
+
+    const recoveryLogin = await req('POST', '/api/auth/login', {
+      identifier: 'elena@univ.edu',
+      password: 'Password123!',
+      twoFactorCode: enabled.json.recoveryCodes[0]
+    });
+    assert.strictEqual(recoveryLogin.status, 200);
+    assert.ok(recoveryLogin.json.token);
+
+    const reusedRecovery = await req('POST', '/api/auth/login', {
+      identifier: 'elena@univ.edu',
+      password: 'Password123!',
+      twoFactorCode: enabled.json.recoveryCodes[0]
+    });
+    assert.strictEqual(reusedRecovery.status, 401, 'Single-use recovery code cannot be reused');
+
+    const disabled = await req('POST', '/api/auth/2fa/disable', { password: 'Password123!' }, recoveryLogin.json.token);
+    assert.strictEqual(disabled.status, 200);
+    assert.strictEqual(disabled.json.twoFactorEnabled, false);
+  });
+
+  await runTest('19. Brute-force account lockout returns 423 Locked after 5 failed attempts', async () => {
+    for (let i = 0; i < 4; i++) {
+      const bad = await req('POST', '/api/auth/login', { identifier: 'liam@univ.edu', password: 'WrongPassword!' });
+      assert.strictEqual(bad.status, 401);
+    }
+    const fifth = await req('POST', '/api/auth/login', { identifier: 'liam@univ.edu', password: 'WrongPassword!' });
+    assert.strictEqual(fifth.status, 423, '5th failed login must lock account (423 Locked)');
+
+    const evenGood = await req('POST', '/api/auth/login', { identifier: 'liam@univ.edu', password: 'Password123!' });
+    assert.strictEqual(evenGood.status, 423, 'Correct password must remain blocked during lockout');
+  });
+
+  await runTest('20. Notifications API lists unread, marks single read, and marks all read', async () => {
+    const list = await req('GET', '/api/notifications', undefined, harryToken);
+    assert.strictEqual(list.status, 200);
+    assert.ok(list.json.items.length >= 3);
+    assert.ok(list.json.unreadCount >= 1);
+
+    const single = await req('POST', '/api/notifications/n1/read', {}, harryToken);
+    assert.strictEqual(single.status, 200);
+
+    const all = await req('POST', '/api/notifications/read-all', {}, harryToken);
+    assert.strictEqual(all.status, 200);
+
+    const after = await req('GET', '/api/notifications', undefined, harryToken);
+    assert.strictEqual(after.json.unreadCount, 0);
+  });
+
+  await runTest('21. Post bookmarks toggle & GET /api/posts/saved', async () => {
+    const toggledOn = await req('POST', '/api/posts/p1/bookmark', {}, harryToken);
+    assert.strictEqual(toggledOn.status, 200);
+    assert.strictEqual(toggledOn.json.saved, true);
+
+    const savedList = await req('GET', '/api/posts/saved', undefined, harryToken);
+    assert.strictEqual(savedList.status, 200);
+    assert.ok(savedList.json.some((p) => p.id === 'p1'));
+
+    const toggledOff = await req('POST', '/api/posts/p1/bookmark', {}, harryToken);
+    assert.strictEqual(toggledOff.json.saved, false);
+  });
+
+  await runTest('22. Peer skill endorsement toggles cleanly and rejects self-endorsement', async () => {
+    const selfAttempt = await req('POST', '/api/users/u1/skills/endorse', { skill: 'Go' }, harryToken);
+    assert.strictEqual(selfAttempt.status, 400, 'Cannot endorse own skill');
+
+    const endorse = await req('POST', '/api/users/u2/skills/endorse', { skill: 'CUDA' }, harryToken);
+    assert.strictEqual(endorse.status, 200);
+    assert.strictEqual(endorse.json.endorsed, true);
+    assert.ok(endorse.json.user.skillEndorsements.CUDA.includes('u1'));
+  });
+
+  await runTest('23. Opportunities board CRUD, filter, Easy Apply notification & delete', async () => {
+    const list = await req('GET', '/api/opportunities?type=Research');
+    assert.strictEqual(list.status, 200);
+    assert.ok(list.json.length >= 1);
+
+    const created = await req('POST', '/api/opportunities', {
+      title: 'Distributed Database Intern',
+      organization: 'Systems Group',
+      type: 'Internship',
+      requiredSkills: ['C#', 'ASP.NET Core']
+    }, harryToken);
+    assert.strictEqual(created.status, 201);
+
+    const apply = await req('POST', `/api/opportunities/${created.json.id}/apply`, {}, elenaToken);
+    assert.strictEqual(apply.status, 200);
+    assert.strictEqual(apply.json.newlyApplied, true);
+
+    const del = await req('DELETE', `/api/opportunities/${created.json.id}`, undefined, harryToken);
+    assert.strictEqual(del.status, 200);
+  });
+
+  await runTest('24. Unified cross-entity search, CSP header, and Dockerfile static block', async () => {
+    const search = await req('GET', '/api/search?q=Raft');
+    assert.strictEqual(search.status, 200);
+    assert.ok(Array.isArray(search.json.posts) && search.json.posts.length >= 1);
+    assert.ok(Array.isArray(search.json.users));
+    assert.ok(Array.isArray(search.json.groups));
+    assert.ok(Array.isArray(search.json.marketplace));
+    assert.ok(Array.isArray(search.json.opportunities));
+
+    const homeRes = await fetch(`${BASE_URL}/`);
+    assert.ok(homeRes.headers.get('content-security-policy'), 'CSP header must be present');
+    assert.strictEqual(homeRes.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()');
+
+    const dockerRes = await fetch(`${BASE_URL}/Dockerfile`);
+    assert.strictEqual(dockerRes.status, 404, 'Dockerfile must be blocked by static asset allowlist');
+
+    const audit = await req('GET', '/api/auth/audit-log', undefined, harryToken);
+    assert.strictEqual(audit.status, 200);
+    assert.ok(Array.isArray(audit.json));
+  });
+
+  await runTest('25. POST /api/system/reset restores clean seed database', async () => {
     const r = await req('POST', '/api/system/reset', {});
     assert.strictEqual(r.status, 200);
     assert.strictEqual(r.json.users.length, 5);
     assert.strictEqual(r.json.posts.length, 8);
     assert.strictEqual(r.json.marketplace.length, 5);
     assert.strictEqual(r.json.comments.length, 14);
+    assert.strictEqual(r.json.notifications.length, 4);
+    assert.strictEqual(r.json.opportunities.length, 4);
   });
 
   console.log(`\nIntegration Test Summary: ${passed} passed, ${failed} failed\n`);

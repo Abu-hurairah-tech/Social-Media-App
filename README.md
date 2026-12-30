@@ -1,42 +1,76 @@
-# CampusConnect — Academic Coursework Showcase Platform
+# CampusConnect — Professional Academic Network (`v3.0.0`)
 
-A full-stack academic coursework showcase social media web application combining a **zero-dependency responsive HTML5 / CSS3 / ES6+ frontend** with an **ASP.NET Core (.NET 10) REST API backend**.
+A full-stack academic networking & coursework showcase web application combining a **LinkedIn-inspired, zero-dependency responsive HTML5 / CSS3 / ES6+ frontend** with a hardened **ASP.NET Core (`.NET 10`) REST API backend**.
+
+---
+
+## What's New in `v3.0.0`
+
+- **LinkedIn-Class Responsive UI Redesign**:
+  - Warm neutral canvas (`#f4f2ee`), crisp flat-bordered `#ffffff` cards, signature LinkedIn blue (`#0a66c2`) crest & pill actions, and polished charcoal dark mode (`[data-theme="dark"]`).
+  - Desktop icon-over-label top navigation bar (`Home`, `Network`, `Groups`, `Market`, `Messaging`, `Alerts`, `Me ▾`), left-rail **Profile Identity Card** with cover strip & overlapping avatar, and responsive mobile drawer + safe-area bottom tab bar (`320px`, `390px`, `820px`, `1280px+`).
+- **Enterprise Security & Authentication**:
+  - **RFC 6238 TOTP Two-Factor Authentication** (pure C# Base32 + HMAC-SHA1) with **6 single-use recovery codes** (`XXXX-XXXX`), `202 Accepted` MFA login challenge, and live **Security Center** modal.
+  - **Rotating Refresh Tokens** & **server-side session management** with immediate JWT revocation on sign-out (`/api/auth/logout`, `/api/auth/logout-all`, `/api/auth/sessions`).
+  - **5-attempt brute-force account lockout** (`423 Locked`), **per-IP sliding-window rate limiting** (`429 Too Many Requests`), and **Security Audit Log** (`/api/auth/audit-log`).
+  - **Hardened HTTP headers**: `Content-Security-Policy`, `Permissions-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `X-XSS-Protection: 0`, plus static-asset allowlist blocking `backend/`, `tests/`, `Dockerfile`, and dotfiles.
+- **4 New Full-Stack Campus Domains**:
+  - **Notifications** (`/api/notifications*`) with live navbar bell popover and `Mark all read`.
+  - **Saved Posts / Bookmarks** (`/api/posts/saved`, `POST /api/posts/{id}/bookmark`) with `Save` button & `Saved` feed filter tab.
+  - **Skill Endorsements** (`POST /api/users/{id}/skills/endorse`) with interactive profile UI and `"Open to Research & Internships"` badge.
+  - **Research & Internship Opportunities Board** (`/api/opportunities*`) with Easy Apply, `+ Post Role`, and feed right-rail widget.
+  - **Unified Cross-Entity Search** (`GET /api/search?q=`) across people, coursework, groups, marketplace, and opportunities.
+- **Cloud-Ready Docker Deployment**:
+  - Multi-stage root `Dockerfile` + `.dockerignore` with `PORT`, `CAMPUS_JWT_SECRET`, `CAMPUS_ALLOWED_ORIGINS`, and `CAMPUS_ALLOW_DEMO_SESSION` environment variable support.
 
 ---
 
 ## Architecture Overview
 
-- **Frontend (Root Directory)**: Pure HTML5, CSS3 Custom Properties (with Light/Dark mode and 3-tier responsive breakpoints), and vanilla ES6+ JavaScript modules across **9 views**:
-  - `index.html` — Main Coursework Feed, Post Composer, Filter Tabs, Multi-Reactions, Nested Comments, Share Modal, Sponsored Ads
-  - `pages/auth.html` — Tabbed Sign In & Sign Up with PBKDF2/JWT authentication & one-click demo profiles
-  - `pages/profile.html` — Academic Profile, Timeline, Project Showcases, About, Cohort Peers, & Edit Profile modal
-  - `pages/friends.html` — Live Peer Directory Search, Department Filters, Friend Requests Queue, & Network Summary
-  - `pages/chat.html` — Real-Time Responsive Split-Pane Messenger with Typing Indicator & Simulated Peer Replies
-  - `pages/groups.html` — Academic Study Groups Discovery, Membership Toggle, Create Group modal, & Group Feed
-  - `pages/marketplace.html` — Campus Marketplace Catalog, Category Filters, Product Detail Modal, & Listing Creator
-  - `pages/ads-manager.html` — Sponsored Campaigns KPIs, Builder with Reach Estimator, & Live Placement Preview
-  - `pages/checkout.html` — Checkout & Billing supporting Credit/Debit Card Preview, Student Wallet, Receipts (`TXN-...`), & Order History
+- **Frontend (Root Directory)**: Pure HTML5, CSS3 Custom Properties (Light/Dark mode, responsive breakpoints), and vanilla ES6+ JavaScript modules across **9 views**:
+  - `index.html` — Feed, Composer, Filter Tabs (`All`, `My Courses`, `Top Rated`, `Projects`, `Saved`), Multi-Reactions, Bookmarks, Copy-Code Snippets, Nested Comments, Repost Modal, Opportunities & Sponsored Widgets
+  - `pages/auth.html` — Sign In / Sign Up with PBKDF2/JWT auth, **TOTP 2FA challenge box**, & one-click demo profiles
+  - `pages/profile.html` — LinkedIn-style Profile, Timeline, Project Showcases, About + **Interactive Skill Endorsements**, Cohort Peers, & Edit Profile
+  - `pages/friends.html` — Live Peer Directory Search, Department Filters, Requests Queue, & Network Summary
+  - `pages/chat.html` — Responsive Split-Pane Messenger with per-user unread counts & typing indicators
+  - `pages/groups.html` — Academic Study Groups Discovery, Membership Toggle, Create Group, & Group Feed
+  - `pages/marketplace.html` — Campus Marketplace Catalog, Category Filters, Detail Modal, & Listing Creator
+  - `pages/ads-manager.html` — Sponsored Campaigns KPIs, Builder, & Live Placement Preview
+  - `pages/checkout.html` — Checkout & Billing with Card Preview, Student Wallet, Receipts (`TXN-...`), & Order History
 
 - **Backend (`backend/CampusConnect.sln` + `backend/CampusConnect.Api`)**:
-  - ASP.NET Core Web API targeting **`.NET 10.0`** with zero external NuGet dependencies
-  - **Security & Hardening (`v2.1.0`)**: PBKDF2-SHA256 salted password hashing (100,000 iterations, constant-time compare), HS256 Bearer JWT authentication (`jti`/`nbf`/`exp` + anti-spoofing & ownership authorization), static-asset allowlist blocking `backend/`, `tests/`, and dotfiles, global JSON exception middleware, 2 MB request body cap, security response headers, URI scheme & finite-money sanitization, and double-spend `409 Conflict` protection
-  - **Persistence**: Thread-safe atomic JSON database store (`App_Data/campusconnect.db.json`) with deep-cloned snapshots, stale temp-file cleanup, self-healing schema repair, and auto-seeding across all 10 domain entities
-  - **Unified Hosting**: Serves both `/api/*` REST endpoints and static frontend assets from `http://localhost:5000`
-  - **Offline Resilience**: `js/services/apiClient.js` auto-discovers the `.NET` API (`/api/health` or `http://localhost:5000/api/health`), keeps JWT tokens scoped per user, queues mutations sequentially, and falls back gracefully to LocalStorage when opened offline
+  - ASP.NET Core Web API targeting **`.NET 10.0`** with zero external NuGet packages
+  - Thread-safe atomic JSON database store (`App_Data/campusconnect.db.json`) with deep-cloned snapshots, Windows NTFS retry handling, stale temp-file cleanup, self-healing schema repair, and auto-seeding
+  - Unified hosting serving both `/api/*` REST endpoints and static frontend assets from `http://localhost:5000`
+  - Offline resilience: `js/services/apiClient.js` auto-discovers the `.NET` API, handles automatic `401` refresh-token rotation, queues mutations sequentially, and falls back gracefully to LocalStorage when offline
 
 ---
 
-## Quickstart (Full-Stack .NET Server)
+## Quickstart
 
+### Local `.NET 10` Server
 ```powershell
-# Build the .NET 10 solution
 dotnet build backend/CampusConnect.sln
-
-# Run the unified full-stack server (API + Frontend on http://localhost:5000)
 dotnet run --project backend/CampusConnect.Api --urls http://localhost:5000
 ```
+Open **http://localhost:5000**. Open `Me ▾` to confirm **`.NET API Live`**.
 
-Open **http://localhost:5000** in your browser. The navbar displays **`.NET API Live`** when connected.
+### Docker Container (Production)
+```powershell
+docker build -t campusconnect:v3 .
+docker run -p 8080:8080 `
+  -e CAMPUS_JWT_SECRET="replace-with-a-random-32-plus-character-secret-key" `
+  -e CAMPUS_ALLOWED_ORIGINS="https://your-domain.example" `
+  -e CAMPUS_ALLOW_DEMO_SESSION="false" `
+  campusconnect:v3
+```
+
+| Environment Variable | Purpose |
+| --- | --- |
+| `PORT` | HTTP port to bind (`0.0.0.0:{PORT}`; defaults to `5000` locally, `8080` in Docker) |
+| `CAMPUS_JWT_SECRET` | HS256 signing key override (must be `>= 32` bytes) |
+| `CAMPUS_ALLOWED_ORIGINS` | Comma-separated allowed CORS origins |
+| `CAMPUS_ALLOW_DEMO_SESSION` | Enable/disable demo token issuance (`false` by default in Production) |
 
 ### Demo Accounts (Password: `Password123!`)
 | Name | Email | Student ID | Major |
@@ -51,14 +85,17 @@ Open **http://localhost:5000** in your browser. The navbar displays **`.NET API 
 
 ## REST API Endpoints (Summary)
 
-Full interactive HTML API explorer available in the browser at **`GET http://localhost:5000/api/docs`** (add `?format=json` or `Accept: application/json` for raw JSON).
+Interactive HTML explorer at **`GET http://localhost:5000/api/docs`** (add `?format=json` or `Accept: application/json` for raw JSON).
 
 | Domain | Endpoints |
 | --- | --- |
 | System | `GET /api/health`, `GET /api/bootstrap`, `POST /api/system/reset`, `GET /api/docs` |
-| Auth | `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/demo-token`, `GET /api/auth/me`, `POST /api/auth/change-password` |
-| Users | `GET /api/users?q=&major=`, `GET /api/users/{id}`, `PUT /api/users/{id}` |
-| Posts | `GET /api/posts`, `GET /api/posts/{id}`, `POST /api/posts`, `PUT /api/posts/{id}`, `DELETE /api/posts/{id}`, `POST /api/posts/{id}/reactions`, `GET/POST /api/posts/{id}/comments`, `POST /api/posts/{postId}/comments/{commentId}/reactions`, `DELETE /api/posts/{postId}/comments/{commentId}`, `POST /api/posts/{id}/share` |
+| Auth & Security | `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/demo-token`, `GET /api/auth/me`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `POST /api/auth/logout-all`, `GET /api/auth/sessions`, `DELETE /api/auth/sessions/{id}`, `GET /api/auth/audit-log`, `POST /api/auth/2fa/setup`, `POST /api/auth/2fa/enable`, `POST /api/auth/2fa/disable`, `POST /api/auth/change-password` |
+| Notifications | `GET /api/notifications`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all` |
+| Opportunities | `GET /api/opportunities?type=&q=`, `POST /api/opportunities`, `POST /api/opportunities/{id}/apply`, `DELETE /api/opportunities/{id}` |
+| Search | `GET /api/search?q=` |
+| Users | `GET /api/users?q=&major=`, `GET /api/users/{id}`, `PUT /api/users/{id}`, `POST /api/users/{id}/skills/endorse` |
+| Posts | `GET /api/posts`, `GET /api/posts/saved`, `GET /api/posts/{id}`, `POST /api/posts`, `PUT /api/posts/{id}`, `DELETE /api/posts/{id}`, `POST /api/posts/{id}/bookmark`, `POST /api/posts/{id}/reactions`, `GET/POST /api/posts/{id}/comments`, `POST /api/posts/{postId}/comments/{commentId}/reactions`, `DELETE /api/posts/{postId}/comments/{commentId}`, `POST /api/posts/{id}/share` |
 | Friends | `GET /api/friends`, `GET /api/friends/requests`, `POST /api/friends/requests`, `POST /api/friends/requests/{requestId}/respond`, `DELETE /api/friends/requests/{requestId}`, `DELETE /api/friends/{targetUserId}` |
 | Chat | `GET/POST /api/chat/conversations`, `GET/POST /api/chat/conversations/{roomId}/messages`, `POST /api/chat/conversations/{roomId}/read` |
 | Groups | `GET /api/groups`, `GET /api/groups/{id}`, `GET /api/groups/{id}/posts`, `POST /api/groups`, `PUT /api/groups/{id}`, `DELETE /api/groups/{id}`, `POST /api/groups/{id}/membership` |
@@ -71,10 +108,10 @@ Full interactive HTML API explorer available in the browser at **`GET http://loc
 ## Automated Verification
 
 ```powershell
-# 1. Frontend 4-tier E2E suite (164 tests across M0–M11)
+# 1. Frontend 4-tier E2E suite (164/164 tests across M0–M11)
 node tests/e2e/test_runner.js --strict
 
-# 2. Full-stack ASP.NET Core HTTP & static-hosting integration suite
+# 2. Full-stack ASP.NET Core HTTP, auth/2FA, security & domain suite (25/25 tests)
 #    (requires the .NET API running on http://localhost:5000)
 node tests/backend_integration_test.js
 ```

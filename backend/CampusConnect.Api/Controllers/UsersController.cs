@@ -103,11 +103,75 @@ public sealed class UsersController : ControllerBase
             if (request.Location is not null) user.Location = InputSanitizer.ClampText(request.Location, 120);
             if (request.Skills is not null) user.Skills = InputSanitizer.SanitizeStringList(request.Skills);
             if (request.Courses is not null) user.Courses = InputSanitizer.SanitizeStringList(request.Courses);
+            if (request.OpenToOpportunities.HasValue) user.OpenToOpportunities = request.OpenToOpportunities.Value;
 
             return UserDto.FromEntity(user);
         });
 
         if (updated is null) return NotFound(new { message = $"User '{id}' not found." });
         return Ok(updated);
+    }
+
+    [HttpPost("{id}/skills/endorse")]
+    public async Task<IActionResult> EndorseSkill(string id, [FromBody] EndorseSkillRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Skill))
+        {
+            return BadRequest(new { message = "Skill name is required." });
+        }
+
+        var actorId = HttpContext.ResolveActorUserId();
+        if (string.Equals(actorId, id, StringComparison.Ordinal))
+        {
+            return BadRequest(new { message = "You cannot endorse your own skill." });
+        }
+
+        var cleanSkill = InputSanitizer.ClampText(request.Skill, 80);
+
+        var outcome = await _store.MutateAsync<(string Status, bool Endorsed, UserDto? User)>(db =>
+        {
+            var target = db.Users.FirstOrDefault(u => u.Id == id);
+            if (target is null) return ("not_found", false, null);
+
+            target.SkillEndorsements ??= new();
+            var matchedKey = target.SkillEndorsements.Keys.FirstOrDefault(k => string.Equals(k, cleanSkill, StringComparison.OrdinalIgnoreCase)) ?? cleanSkill;
+            if (!target.SkillEndorsements.TryGetValue(matchedKey, out var endorsers) || endorsers is null)
+            {
+                endorsers = new List<string>();
+                target.SkillEndorsements[matchedKey] = endorsers;
+            }
+
+            bool endorsed;
+            if (endorsers.Contains(actorId, StringComparer.Ordinal))
+            {
+                endorsers.Remove(actorId);
+                endorsed = false;
+            }
+            else
+            {
+                endorsers.Add(actorId);
+                endorsed = true;
+                var actor = db.Users.FirstOrDefault(u => u.Id == actorId);
+                JsonDataStore.AddNotificationUnsafe(
+                    db,
+                    target.Id,
+                    actorId,
+                    actor?.Name ?? "A peer",
+                    "endorsement",
+                    $"endorsed your skill {matchedKey}.",
+                    "pages/profile.html");
+            }
+
+            return ("ok", endorsed, UserDto.FromEntity(target));
+        });
+
+        if (outcome.Status == "not_found") return NotFound(new { message = $"User '{id}' not found." });
+        return Ok(new
+        {
+            success = true,
+            skill = cleanSkill,
+            endorsed = outcome.Endorsed,
+            user = outcome.User
+        });
     }
 }

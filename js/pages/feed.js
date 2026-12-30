@@ -12,6 +12,7 @@ import { renderNavbar, initTheme } from '../components/navbar.js';
 import { renderSidebar, renderMobileBottomNav } from '../components/sidebar.js';
 import { openModal as createModal, openModal } from '../components/modal.js';
 import { renderPostCard } from '../components/postCard.js';
+import { openOpportunitiesModal } from '../components/opportunitiesModal.js';
 import { state } from '../store/state.js';
 
 let currentFilter = 'all';
@@ -79,9 +80,14 @@ export function initFeedPage() {
   setupFilterTabsListeners();
 
   // 8. Populate Campus Aside Widgets
+  renderOpportunitiesWidget();
   renderStudyGroupsWidget();
   renderSponsoredWidget();
   renderOnlinePeersWidget();
+
+  document.getElementById('openOpportunitiesWidgetBtn')?.addEventListener('click', () => {
+    openOpportunitiesModal('browse');
+  });
 
   // 9. Subscribe to Reactive State Bus Events
   setupStateSubscriptions();
@@ -145,6 +151,8 @@ export function renderFeed() {
       const hasProjectTag = Array.isArray(p.tags) && p.tags.some((t) => /project|showcase|thesis|demo|system/i.test(t));
       return hasMedia || hasCode || hasProjectTag;
     });
+  } else if (currentFilter === 'saved') {
+    posts = typeof state.getSavedPosts === 'function' ? state.getSavedPosts() : [];
   } else if (currentFilter !== 'all') {
     // Specific subject filter passed from sidebar tag or URL query (e.g. 'CS501')
     const query = currentFilter.toLowerCase().replace('#', '');
@@ -387,7 +395,52 @@ function setupStateSubscriptions() {
   state.subscribe('auth:changed', (newUser) => {
     updateComposerAuthorInfo(newUser);
     renderFeed();
+    renderOpportunitiesWidget();
     renderOnlinePeersWidget();
+  });
+
+  state.subscribe('bookmarks:updated', () => {
+    if (currentFilter === 'saved') renderFeed();
+  });
+
+  state.subscribe('opportunities:updated', () => {
+    renderOpportunitiesWidget();
+  });
+}
+
+function renderOpportunitiesWidget() {
+  const mount = document.getElementById('opportunitiesWidgetBody');
+  if (!mount) return;
+  const opps = typeof state.getOpportunities === 'function' ? state.getOpportunities('all').slice(0, 3) : [];
+  if (opps.length === 0) {
+    mount.innerHTML = `<span class="font-xs text-muted">No open roles right now.</span>`;
+    return;
+  }
+  const currentUser = state.getCurrentUser();
+  const uid = currentUser ? currentUser.id : null;
+  mount.innerHTML = `
+    <ul class="study-groups-list">
+      ${opps.map((o) => {
+        const applied = uid && Array.isArray(o.applicantIds) && o.applicantIds.includes(uid);
+        return `
+          <li class="study-group-item">
+            <div class="study-group-meta" style="min-width:0;">
+              <span class="font-xs font-weight-semibold" style="display:block;">${escapeHtml(o.title)}</span>
+              <span class="font-xs text-muted">${escapeHtml(o.organization)} &bull; ${escapeHtml(o.type)}</span>
+            </div>
+            <button type="button" class="btn ${applied ? 'btn-success' : 'btn-outline-primary'} btn-xs opp-widget-apply" data-id="${escapeHtml(o.id)}" ${applied ? 'disabled' : ''}>
+              ${applied ? 'Applied' : 'Apply'}
+            </button>
+          </li>
+        `;
+      }).join('')}
+    </ul>
+  `;
+  mount.querySelectorAll('.opp-widget-apply').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.applyToOpportunity(btn.getAttribute('data-id'));
+      renderOpportunitiesWidget();
+    });
   });
 }
 
