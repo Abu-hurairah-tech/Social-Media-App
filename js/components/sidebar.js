@@ -7,6 +7,7 @@ import { state } from '../store/state.js';
 import { getBasePath } from './navbar.js';
 import { openSecurityCenterModal } from './securityModal.js';
 import { openOpportunitiesModal } from './opportunitiesModal.js';
+import { initDesktopRailDrawers } from './railDrawers.js';
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -170,6 +171,7 @@ export function renderSidebar(mountElement, options = {}) {
   attachSidebarListeners(mountElement);
   attachSidebarStyles();
   setupSmartStickyRails();
+  initDesktopRailDrawers();
 }
 
 export function renderMobileBottomNav(mountElement, options = {}) {
@@ -233,7 +235,7 @@ function syncStickyRails() {
   const rails = document.querySelectorAll('.sidebar-left, .sidebar-right');
   if (!rails.length) return;
 
-  if (window.innerWidth <= 768) {
+  if (window.innerWidth <= 768 || window.innerWidth >= 1025) {
     rails.forEach((rail) => { rail.style.top = ''; });
     return;
   }
