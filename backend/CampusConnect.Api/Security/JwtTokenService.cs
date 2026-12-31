@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using CampusConnect.Api.Data;
 using CampusConnect.Api.Models;
 
 namespace CampusConnect.Api.Security;
@@ -13,12 +14,25 @@ public sealed class JwtTokenService
     private readonly string _audience;
     private readonly int _expiryHours;
 
-    public JwtTokenService(IConfiguration configuration)
+    public JwtTokenService(IConfiguration configuration, IHostEnvironment env)
     {
         var envSecret = Environment.GetEnvironmentVariable("CAMPUS_JWT_SECRET");
-        var secret = !string.IsNullOrWhiteSpace(envSecret)
-            ? envSecret
-            : configuration["Jwt:Secret"] ?? "CampusConnect-Fallback-HS256-Key-2026-DoNotUseInProd-123456";
+        string secret;
+        if (!string.IsNullOrWhiteSpace(envSecret))
+        {
+            secret = envSecret.Trim();
+        }
+        else if (env.IsProduction())
+        {
+            secret = LoadOrCreatePersistentKey(configuration, env)
+                     ?? configuration["Jwt:Secret"]
+                     ?? "CampusConnect-Fallback-HS256-Key-2026-DoNotUseInProd-123456";
+        }
+        else
+        {
+            secret = configuration["Jwt:Secret"] ?? "CampusConnect-Fallback-HS256-Key-2026-DoNotUseInProd-123456";
+        }
+
         _secretBytes = Encoding.UTF8.GetBytes(secret);
         if (_secretBytes.Length < 32)
         {
@@ -27,6 +41,32 @@ public sealed class JwtTokenService
         _issuer = configuration["Jwt:Issuer"] ?? "CampusConnect.Api";
         _audience = configuration["Jwt:Audience"] ?? "CampusConnect.Client";
         _expiryHours = int.TryParse(configuration["Jwt:ExpiryHours"], out var hrs) && hrs > 0 ? hrs : 72;
+    }
+
+    private static string? LoadOrCreatePersistentKey(IConfiguration configuration, IHostEnvironment env)
+    {
+        try
+        {
+            var dataDir = JsonDataStore.ResolveDataDirectory(configuration, env);
+            Directory.CreateDirectory(dataDir);
+            var keyPath = Path.Combine(dataDir, "jwt.signing.key");
+            if (File.Exists(keyPath))
+            {
+                var existing = File.ReadAllText(keyPath).Trim();
+                if (Encoding.UTF8.GetByteCount(existing) >= 32)
+                    return existing;
+            }
+
+            var generated = Base64UrlEncode(RandomNumberGenerator.GetBytes(48));
+            var tmpPath = $"{keyPath}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(tmpPath, generated);
+            File.Move(tmpPath, keyPath, overwrite: true);
+            return generated;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     public string CreateToken(UserEntity user, string? sessionId = null)

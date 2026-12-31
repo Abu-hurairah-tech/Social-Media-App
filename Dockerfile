@@ -18,9 +18,12 @@ COPY pages ./pages
 COPY css ./css
 COPY js ./js
 COPY assets ./assets
+RUN mkdir -p /data /app/App_Data && chmod 777 /data /app/App_Data
 
 ENV ASPNETCORE_ENVIRONMENT=Production
 ENV PORT=8080
+ENV CAMPUS_ALLOW_DEMO_SESSION=true
+ENV CAMPUS_TRUST_PROXY=true
 
 EXPOSE 8080
 

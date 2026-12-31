@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: campusconnect-showcase
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: PORT
+        value: "8080"
+      - key: CAMPUS_ALLOW_DEMO_SESSION
+        value: "true"
+      - key: CAMPUS_TRUST_PROXY
+        value: "true"
+      - key: CAMPUS_JWT_SECRET
+        generateValue: true
+      # Uncomment below (requires paid Render plan) or set CAMPUS_DATA_DIR=/var/data when attaching a Render Disk:
+      # - key: CAMPUS_DATA_DIR
+      #   value: /var/data

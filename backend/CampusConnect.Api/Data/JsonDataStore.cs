@@ -13,6 +13,7 @@ public sealed class JsonDataStore
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly ConcurrentDictionary<string, bool> _activeSessions = new(StringComparer.Ordinal);
     private readonly string _dbPath;
+    private readonly bool _isExternalVolumeConfigured;
     private readonly PasswordHasher _passwordHasher;
     private readonly ILogger<JsonDataStore> _logger;
     private readonly JsonSerializerOptions _jsonOptions;
@@ -27,10 +28,7 @@ public sealed class JsonDataStore
     {
         _passwordHasher = passwordHasher;
         _logger = logger;
-        var relativeDb = configuration["Storage:DatabaseFile"] ?? "App_Data/campusconnect.db.json";
-        _dbPath = Path.IsPathRooted(relativeDb)
-            ? relativeDb
-            : Path.Combine(env.ContentRootPath, relativeDb);
+        _dbPath = ResolveDatabasePath(configuration, env, out _isExternalVolumeConfigured);
 
         _jsonOptions = new JsonSerializerOptions
         {
@@ -41,6 +39,45 @@ public sealed class JsonDataStore
     }
 
     public string DatabasePath => _dbPath;
+    public bool IsExternalVolumeConfigured => _isExternalVolumeConfigured;
+
+    public static string ResolveDataDirectory(IConfiguration configuration, IHostEnvironment env)
+    {
+        var dbPath = ResolveDatabasePath(configuration, env, out _);
+        return Path.GetDirectoryName(dbPath) ?? env.ContentRootPath;
+    }
+
+    public static string ResolveDatabasePath(IConfiguration configuration, IHostEnvironment env, out bool isExternalVolume)
+    {
+        var explicitDbPath = Environment.GetEnvironmentVariable("CAMPUS_DB_PATH");
+        if (!string.IsNullOrWhiteSpace(explicitDbPath))
+        {
+            isExternalVolume = true;
+            return explicitDbPath.Trim();
+        }
+
+        string?[] volumeDirCandidates =
+        {
+            Environment.GetEnvironmentVariable("CAMPUS_DATA_DIR"),
+            Environment.GetEnvironmentVariable("RAILWAY_VOLUME_MOUNT_PATH"),
+            Environment.GetEnvironmentVariable("RENDER_DISK_PATH")
+        };
+
+        foreach (var candidate in volumeDirCandidates)
+        {
+            if (!string.IsNullOrWhiteSpace(candidate))
+            {
+                isExternalVolume = true;
+                return Path.Combine(candidate.Trim(), "campusconnect.db.json");
+            }
+        }
+
+        isExternalVolume = false;
+        var relativeDb = configuration["Storage:DatabaseFile"] ?? "App_Data/campusconnect.db.json";
+        return Path.IsPathRooted(relativeDb)
+            ? relativeDb
+            : Path.Combine(env.ContentRootPath, relativeDb);
+    }
 
     public async Task InitializeAsync()
     {
@@ -50,6 +87,7 @@ public sealed class JsonDataStore
             if (_initialized) return;
             EnsureDirectory();
             CleanupStaleTempFiles();
+            _logger.LogInformation("JsonDataStore initialized with database path {DbPath} (externalVolume={ExternalVolume})", _dbPath, _isExternalVolumeConfigured);
 
             if (File.Exists(_dbPath))
             {

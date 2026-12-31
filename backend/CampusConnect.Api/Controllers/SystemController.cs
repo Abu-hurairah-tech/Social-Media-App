@@ -47,6 +47,10 @@ public sealed class SystemController : ControllerBase
             framework = $".NET {Environment.Version}",
             uptimeSeconds = Math.Round((DateTime.UtcNow - StartedAtUtc).TotalSeconds, 1),
             timestamp = DateTime.UtcNow.ToString("O"),
+            persistence = new
+            {
+                externalVolume = _store.IsExternalVolumeConfigured
+            },
             counts
         });
     }
@@ -62,7 +66,7 @@ public sealed class SystemController : ControllerBase
     [HttpPost("system/reset")]
     public async Task<IActionResult> Reset()
     {
-        if (!_env.IsDevelopment() && !HttpContext.IsDemoSessionAllowed())
+        if (!HttpContext.IsSystemResetAllowed(_env))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "System reset is disabled in this environment." });
         }

@@ -12,6 +12,10 @@ public sealed class AuthController : ControllerBase
     private const int MaxFailedAttempts = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(30);
+    private static readonly HashSet<string> SeededDemoUserIds = new(StringComparer.Ordinal)
+    {
+        "u1", "u2", "u3", "u4", "u5"
+    };
 
     private static readonly Dictionary<string, string> DepartmentMap = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -35,7 +39,7 @@ public sealed class AuthController : ControllerBase
         _env = env;
     }
 
-    private string ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    private string ClientIp => HttpContext.ResolveClientIp();
     private string ClientUa => InputSanitizer.ClampText(Request.Headers.UserAgent.FirstOrDefault(), 180, "Web Client");
 
     private static (UserSessionEntity Session, string RawRefreshToken) CreateSessionEntity(string userId, string ip, string ua)
@@ -314,6 +318,15 @@ public sealed class AuthController : ControllerBase
         }
 
         var userId = string.IsNullOrWhiteSpace(request?.UserId) ? "u1" : request.UserId.Trim();
+        if (_env.IsProduction() && !SeededDemoUserIds.Contains(userId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new AuthResponse
+            {
+                Success = false,
+                Message = "Demo token issuance is restricted to seeded demo profiles in production."
+            });
+        }
+
         var ip = ClientIp;
         var ua = ClientUa;
 
