@@ -240,6 +240,8 @@
 }
 
 .post-card {
+  min-width: 0;
+  max-width: 100%;
   background-color: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
@@ -287,7 +289,7 @@
 .post-timestamp { font-family: var(--font-mono); font-size: 0.68rem; color: var(--text-muted); }
 
 /* Post Body — Instrument Serif Display Headline */
-.post-body { display: flex; flex-direction: column; gap: 12px; }
+.post-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; max-width: 100%; }
 
 .post-title {
   font-family: var(--font-serif);
@@ -317,6 +319,8 @@
 
 /* Syntax-Highlighted Code Artifact Frame */
 .post-code-wrapper {
+  min-width: 0;
+  max-width: 100%;
   border-radius: var(--radius-md);
   overflow: hidden;
   border: 1px solid var(--border-color);
@@ -541,7 +545,8 @@
   box-shadow: none;
 }
 
-.widget-card:first-child { border-top: none; padding-top: 6px; }
+.widget-card:first-child,
+.rail-drawer-bar + .widget-card { border-top: none; padding-top: 6px; }
 
 .widget-header {
   display: flex;
