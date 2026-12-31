@@ -38,7 +38,7 @@ public sealed class RateLimitingMiddleware
         var isAuth = context.Request.Path.StartsWithSegments("/api/auth");
         var scope = isAuth ? "auth" : "api";
         var limit = isAuth ? AuthLimitPerWindow : ApiLimitPerWindow;
-        var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var ip = context.ResolveClientIp();
         var key = $"{scope}:{ip}";
 
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
