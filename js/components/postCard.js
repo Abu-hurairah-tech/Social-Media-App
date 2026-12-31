@@ -168,23 +168,35 @@ export function renderPostCard(post, options = {}) {
        </div>`
     : '';
 
+function highlightCodeSnippet(rawCode) {
+  const keywords = new Set([
+    'func', 'go', 'return', 'const', 'let', 'var', 'export', 'function', 'pub', 'fn', 'if',
+    'else', 'process', 'input', 'output', 'script', 'tag', 'cpus', 'memory', 'uint64', 'mut', 'for', 'in'
+  ]);
+  return String(rawCode || '').split('\n').map((line, i) => {
+    const escaped = escapeHtml(line);
+    let highlighted;
+    const trimmed = line.trim();
+    if (trimmed.startsWith('//') || trimmed.startsWith('#')) {
+      highlighted = `<span class="syn-cm">${escaped}</span>`;
+    } else {
+      highlighted = escaped
+        .replace(/(&quot;[^&]*&quot;|&#39;[^&]*&#39;)/g, '<span class="syn-str">$1</span>')
+        .replace(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g, (word) => (keywords.has(word) ? `<span class="syn-kw">${word}</span>` : word))
+        .replace(/\b(\d+)\b/g, '<span class="syn-num">$1</span>');
+    }
+    return `<div class="code-line"><span class="code-ln">${i + 1}</span><span>${highlighted || ' '}</span></div>`;
+  }).join('');
+}
+
   // Code snippet rendering
   const codeSnippetHtml = post.codeSnippet
     ? `<div class="post-code-wrapper">
         <div class="post-code-header">
-          <div class="flex items-center gap-2">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="16 18 22 12 16 6"></polyline>
-              <polyline points="8 6 2 12 8 18"></polyline>
-            </svg>
-            <span>Showcase Code Implementation</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="font-mono font-xs text-muted">Coursework Snippet</span>
-            <button type="button" class="btn btn-ghost btn-xs btn-copy-code" data-post-id="${escapeHtml(post.id)}" aria-label="Copy code snippet">Copy</button>
-          </div>
+          <span>CODE ARTIFACT // ${escapeHtml(post.courseCode || 'LAB')}</span>
+          <button type="button" class="btn-copy-code" data-post-id="${escapeHtml(post.id)}" aria-label="Copy code snippet">Copy</button>
         </div>
-        <pre class="post-code-block"><code>${escapeHtml(post.codeSnippet)}</code></pre>
+        <pre class="post-code-block"><code>${highlightCodeSnippet(post.codeSnippet)}</code></pre>
        </div>`
     : '';
 

@@ -20,14 +20,14 @@ function ensureStyles() {
   style.textContent = `
     .opp-modal-dialog { max-width: 720px; }
     .opp-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: var(--space-4); }
-    .opp-filter-pill { padding: 6px 14px; font-size: var(--font-xs); font-weight: 600; border-radius: var(--radius-full); border: 1px solid var(--border-color-strong); background: var(--bg-surface); color: var(--text-secondary); cursor: pointer; }
+    .opp-filter-pill { padding: 5px 12px; font-family: var(--font-mono); font-size: 0.68rem; font-weight: 500; border-radius: var(--radius-md); border: 1px solid var(--border-color); background: transparent; color: var(--text-secondary); cursor: pointer; }
     .opp-filter-pill.active { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
-    .opp-card { border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: var(--space-4); background: var(--bg-surface); margin-bottom: var(--space-3); }
+    .opp-card { border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: var(--space-4); background: var(--bg-surface-subtle); margin-bottom: var(--space-3); }
     .opp-card-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
-    .opp-title { font-size: var(--font-base); font-weight: 600; color: var(--text-primary); margin: 0; }
-    .opp-meta { font-size: var(--font-xs); color: var(--text-secondary); margin-top: 4px; }
+    .opp-title { font-family: var(--font-serif); font-size: 1.25rem; font-weight: 400; letter-spacing: -0.015em; color: var(--text-primary); margin: 0; }
+    .opp-meta { font-family: var(--font-mono); font-size: 0.68rem; color: var(--text-secondary); margin-top: 4px; }
     .opp-skills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-    .opp-skill-tag { font-size: 0.7rem; padding: 2px 8px; border-radius: var(--radius-full); background: var(--bg-surface-hover); color: var(--text-secondary); }
+    .opp-skill-tag { font-family: var(--font-mono); font-size: 0.64rem; padding: 2px 7px; border-radius: 4px; border: 1px solid var(--border-color); color: var(--text-secondary); }
   `;
   document.head.appendChild(style);
 }

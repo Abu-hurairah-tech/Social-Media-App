@@ -1,10 +1,20 @@
-# CampusConnect — Professional Academic Network (`v3.0.0`)
+# CampusConnect — Editorial Academic Showcase (`v4.0.0`)
 
-A full-stack academic networking & coursework showcase web application combining a **LinkedIn-inspired, zero-dependency responsive HTML5 / CSS3 / ES6+ frontend** with a hardened **ASP.NET Core (`.NET 10`) REST API backend**.
+A full-stack academic networking & coursework showcase web application combining an **"Editorial Warm Dark" zero-dependency HTML5 / CSS3 / ES6+ frontend** (inspired by Read.cv, Linear, and Arc Browser) with a hardened **ASP.NET Core (`.NET 10`) REST API backend**.
 
 ---
 
-## What's New in `v3.0.0`
+## What's New in `v4.0.0`
+
+- **"Editorial Warm Dark" Art-Direction Overhaul**:
+  - Deep warm obsidian canvas (`#0D0C0B`) with tactile `2.6%` SVG film-grain overlay, `#161412` elevated hairline surfaces (`1px solid rgba(244, 240, 232, 0.08)`), warm cream primary text (`#F4F0E8`), warm stone secondary text (`#9B9589`), and disciplined **Electric Vermilion (`#FF4D2D`)** accents.
+  - **Editorial Typography**: `Instrument Serif` (regular & italic) for headlines and showcase titles, `Plus Jakarta Sans` for UI/body copy, and `JetBrains Mono` for course codes, timestamps, deadlines, and code snippets.
+  - **Typographic Monogram Avatars & Darkroom Schematic Plates**: Replaced all generic silhouette SVGs and cartoon banners with serif monogram plates (`HT`, `ER`, `MV`, `PS`, `LG`) and vector engineering schematics (`project-1.svg`..`project-4.svg`, `cover-default.svg`).
+  - **Immersive Editorial Login Gateway**: Oversized `Instrument Serif` staggered headline, architectural hairline grid, 3 floating tilted student artifact preview cards, sleek Sign-In dock, and compact One-Click Demo mini-badges.
+  - **Minimal Left Rail + `⌘K` Command Palette**: Clean vertical navigation rail with `#FF4D2D` active indicator bar, top command bar with live search & `⌘K` (`Ctrl+K`) quick-jump palette (`js/components/commandPalette.js`), collapsible composer, sliding filter tab indicator, syntax-highlighted code artifact frames with line numbers & `Copy`, and right-rail typographic ledger with vermilion urgency dots and hover-reveal `Apply →` actions.
+  - **CSP Update**: Updated `Content-Security-Policy` in `SecurityMiddleware.cs` to allow Google Fonts (`Instrument Serif`, `Plus Jakarta Sans`, `JetBrains Mono`).
+
+## Previous Release Highlights (`v3.0.0`–`v3.0.1`)
 
 - **LinkedIn-Class Responsive UI Redesign**:
   - Warm neutral canvas (`#f4f2ee`), crisp flat-bordered `#ffffff` cards, signature LinkedIn blue (`#0a66c2`) crest & pill actions, and polished charcoal dark mode (`[data-theme="dark"]`).
