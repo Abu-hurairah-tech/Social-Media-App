@@ -176,7 +176,11 @@ export function renderFeed() {
     const emptyState = document.createElement('div');
     emptyState.className = 'empty-feed-card card';
     emptyState.innerHTML = `
-      <div class="empty-icon font-3xl">&#128218;</div>
+      <div class="empty-icon" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path>
+        </svg>
+      </div>
       <h3 class="font-base font-weight-semibold">No Coursework Showcases Found</h3>
       <p class="font-sm text-secondary">
         No academic posts currently match the "<strong>${escapeHtml(currentFilter)}</strong>" filter criteria.
