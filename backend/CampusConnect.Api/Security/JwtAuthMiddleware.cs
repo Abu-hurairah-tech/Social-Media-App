@@ -106,4 +106,35 @@ public static class HttpContextUserExtensions
         var actorId = context.ResolveActorUserId();
         return string.Equals(actorId, resourceOwnerId, StringComparison.Ordinal);
     }
+
+    public static bool IsSystemResetAllowed(this HttpContext context, IHostEnvironment env)
+    {
+        var envOverride = Environment.GetEnvironmentVariable("CAMPUS_ALLOW_SYSTEM_RESET");
+        if (!string.IsNullOrWhiteSpace(envOverride))
+            return string.Equals(envOverride.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+
+        return env.IsDevelopment();
+    }
+
+    public static string ResolveClientIp(this HttpContext context)
+    {
+        var trustProxy = string.Equals(Environment.GetEnvironmentVariable("CAMPUS_TRUST_PROXY"), "true", StringComparison.OrdinalIgnoreCase)
+                         || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RENDER"))
+                         || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RAILWAY_ENVIRONMENT"));
+
+        if (trustProxy)
+        {
+            var forwarded = context.Request.Headers["X-Forwarded-For"].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(forwarded))
+            {
+                foreach (var part in forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (System.Net.IPAddress.TryParse(part, out var parsed))
+                        return parsed.ToString();
+                }
+            }
+        }
+
+        return context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    }
 }
