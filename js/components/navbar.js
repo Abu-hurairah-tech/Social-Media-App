@@ -8,6 +8,7 @@ import { apiClient } from '../services/apiClient.js';
 import { openSecurityCenterModal } from './securityModal.js';
 import { openOpportunitiesModal } from './opportunitiesModal.js';
 import { openCommandPalette, bindCommandPaletteShortcut } from './commandPalette.js';
+import { initDesktopRailDrawers, bindNavbarRailTriggers, hasRightRailOnPage, getRightRailLabel } from './railDrawers.js';
 
 let activeNavbarMount = null;
 let activeNavbarOptions = {};
@@ -165,6 +166,8 @@ export function renderNavbar(mountElement, options = {}) {
   const safeHeadline = escapeHtml(currentUser ? (currentUser.headline || currentUser.major) : 'Computer Science');
   const safeStudentId = escapeHtml(currentUser ? currentUser.studentId : 'PU-2023-CS042');
   const safeAvatar = escapeHtml(resolveAsset(currentUser ? currentUser.avatar : '', base));
+  const rightRailExists = hasRightRailOnPage();
+  const rightRailLabel = escapeHtml(getRightRailLabel());
 
   mountElement.innerHTML = `
     <header class="navbar ed-topbar" role="banner">
@@ -177,6 +180,15 @@ export function renderNavbar(mountElement, options = {}) {
               <line x1="4" x2="20" y1="12" y2="12"></line>
               <line x1="4" x2="20" y1="17" y2="17"></line>
             </svg>
+          </button>
+          <button type="button" class="ed-rail-hamburger ed-rail-hamburger--left" id="leftRailToggleBtn" aria-label="Toggle Profile and Workspace Panel" aria-expanded="false" aria-pressed="false" title="Hover to glide in · Click to keep Profile open">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <line x1="4" x2="20" y1="7" y2="7"></line>
+              <line x1="4" x2="20" y1="12" y2="12"></line>
+              <line x1="4" x2="20" y1="17" y2="17"></line>
+            </svg>
+            <span class="ed-rail-hamburger-label">Profile</span>
+            <span class="ed-rail-pin-dot" aria-hidden="true"></span>
           </button>
           <a href="${base}index.html" class="ed-brand" aria-label="CampusConnect Home">
             <span class="ed-brand-dot" aria-hidden="true"></span>
@@ -279,6 +291,16 @@ export function renderNavbar(mountElement, options = {}) {
               <button type="button" class="dropdown-item text-danger" id="logoutBtn" role="menuitem"><span>Sign Out</span></button>
             </div>
           </div>
+
+          <button type="button" class="ed-rail-hamburger ed-rail-hamburger--right ${rightRailExists ? '' : 'hidden'}" id="rightRailToggleBtn" aria-label="Toggle ${rightRailLabel} Panel" aria-expanded="false" aria-pressed="false" title="Hover to glide in · Click to keep ${rightRailLabel} open">
+            <span class="ed-rail-opp-dot" aria-hidden="true"></span>
+            <span class="ed-rail-hamburger-label">${rightRailLabel}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <line x1="4" x2="20" y1="7" y2="7"></line>
+              <line x1="4" x2="20" y1="12" y2="12"></line>
+              <line x1="4" x2="20" y1="17" y2="17"></line>
+            </svg>
+          </button>
         </div>
       </div>
     </header>
@@ -377,6 +399,9 @@ function renderSearchResults(searchDropdown, q, base, data) {
 }
 
 function attachNavbarListeners(mountElement, base) {
+  initDesktopRailDrawers();
+  bindNavbarRailTriggers(mountElement);
+
   mountElement.querySelector('#navDrawerBtn')?.addEventListener('click', () => {
     document.body.classList.toggle('drawer-open');
   });
@@ -512,6 +537,45 @@ function attachNavbarStyles() {
     .ed-topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex-shrink: 0; }
     .navbar-toggle-btn { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; color: var(--text-primary); border-radius: var(--radius-md); background: none; border: none; cursor: pointer; }
     .navbar-toggle-btn:hover { background: var(--bg-surface-hover); }
+
+    /* Desktop Left & Right Rail Hamburger Buttons (hover-peek + click-to-pin) */
+    .ed-rail-hamburger {
+      display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px;
+      background-color: var(--bg-surface); border: 1px solid var(--border-color);
+      border-radius: var(--radius-md); color: var(--text-secondary); cursor: pointer;
+      font-family: var(--font-mono); font-size: 0.68rem; font-weight: 500; letter-spacing: 0.02em;
+      white-space: nowrap; flex-shrink: 0;
+      transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+    }
+    .ed-rail-hamburger svg { flex-shrink: 0; }
+    .ed-rail-hamburger:hover,
+    .ed-rail-hamburger.is-open {
+      background-color: var(--bg-surface-hover); border-color: var(--border-color-strong); color: var(--text-primary);
+    }
+    .ed-rail-hamburger.is-pinned {
+      background-color: rgba(255, 77, 45, 0.12);
+      border-color: rgba(255, 77, 45, 0.45);
+      color: var(--text-primary);
+    }
+    .ed-rail-hamburger.is-pinned svg { color: var(--color-primary); }
+    .ed-rail-pin-dot,
+    .ed-rail-opp-dot {
+      width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0;
+      background-color: var(--text-muted); transition: background-color var(--transition-fast), box-shadow var(--transition-fast);
+    }
+    .ed-rail-opp-dot { background-color: var(--color-primary); box-shadow: 0 0 0 2px rgba(255, 77, 45, 0.18); }
+    .ed-rail-hamburger.is-pinned .ed-rail-pin-dot,
+    .ed-rail-hamburger.is-pinned .ed-rail-opp-dot {
+      background-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(255, 77, 45, 0.24);
+    }
+    .ed-rail-hamburger--right { margin-left: 4px; }
+    @media (min-width: 1025px) {
+      .ed-topbar-inner { max-width: 100%; padding: 0 16px; }
+    }
+    @media (max-width: 1024px) {
+      .ed-rail-hamburger { display: none !important; }
+    }
+
     .ed-brand { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; color: var(--text-primary); }
     .ed-brand-dot { width: 8px; height: 8px; border-radius: 2px; background: var(--color-primary); box-shadow: 0 0 0 3px rgba(255, 77, 45, 0.16); flex-shrink: 0; }
     .ed-brand-name { font-family: var(--font-serif); font-size: 1.38rem; font-weight: 400; letter-spacing: -0.02em; line-height: 1; }

@@ -321,3 +321,9 @@
 /* Editorial Warm Dark Typography (v4.0.0) */
 .chat-panel-title { font-family: var(--font-serif); font-size: 1.6rem; font-weight: 400; letter-spacing: -0.02em; }
 .chat-workspace { border-radius: var(--radius-lg); border-color: var(--border-color); }
+
+@media (min-width: 1025px) and (max-width: 1360px) {
+  body.left-rail-pinned.right-rail-pinned .chat-workspace {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
