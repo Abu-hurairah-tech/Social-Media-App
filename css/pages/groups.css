@@ -231,3 +231,7 @@
     align-items: flex-start;
   }
 }
+
+/* Editorial Warm Dark Typography (v4.0.0) */
+.groups-page-title, .group-card-title { font-family: var(--font-serif); font-weight: 400; letter-spacing: -0.02em; }
+.groups-page-title { font-size: 2rem; }

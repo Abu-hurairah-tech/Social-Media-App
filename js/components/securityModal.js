@@ -26,8 +26,8 @@ function ensureModalStyles() {
   style.textContent = `
     .sec-modal-dialog { max-width: 640px; }
     .sec-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border-color); margin-bottom: var(--space-4); overflow-x: auto; }
-    .sec-tab { padding: 10px 14px; font-size: var(--font-sm); font-weight: 600; color: var(--text-secondary); background: none; border: none; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
-    .sec-tab.active { color: var(--color-primary); border-bottom-color: var(--color-primary); }
+    .sec-tab { padding: 10px 14px; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 500; color: var(--text-secondary); background: none; border: none; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
+    .sec-tab.active { color: var(--text-primary); border-bottom-color: var(--color-primary); }
     .sec-box { border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: var(--space-4); background: var(--bg-surface-subtle); margin-bottom: var(--space-3); }
     .sec-secret { font-family: var(--font-mono); font-size: var(--font-sm); letter-spacing: 0.08em; background: var(--bg-surface); border: 1px dashed var(--border-color-strong); padding: 8px 12px; border-radius: var(--radius-sm); word-break: break-all; }
     .sec-recovery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }

@@ -317,3 +317,7 @@
 .chat-quick-prompts::-webkit-scrollbar { display: none; }
 .quick-prompt-chip { flex: 0 0 auto; }
 .conversation-item, .conversations-list { min-width: 0; }
+
+/* Editorial Warm Dark Typography (v4.0.0) */
+.chat-panel-title { font-family: var(--font-serif); font-size: 1.6rem; font-weight: 400; letter-spacing: -0.02em; }
+.chat-workspace { border-radius: var(--radius-lg); border-color: var(--border-color); }

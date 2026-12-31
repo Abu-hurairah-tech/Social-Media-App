@@ -1,16 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="600" height="340" viewBox="0 0 600 340">
   <defs>
-    <linearGradient id="p3" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#059669" />
-      <stop offset="50%" stop-color="#0d9488" />
-      <stop offset="100%" stop-color="#0284c7" />
-    </linearGradient>
+    <pattern id="grid3" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#F4F0E8" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
   </defs>
-  <rect width="600" height="340" rx="12" fill="url(#p3)" />
-  <ellipse cx="300" cy="140" rx="90" ry="30" fill="none" stroke="#ffffff" stroke-width="2" stroke-opacity="0.4" transform="rotate(-20 300 140)" />
-  <ellipse cx="300" cy="140" rx="90" ry="30" fill="none" stroke="#ffffff" stroke-width="2" stroke-opacity="0.4" transform="rotate(40 300 140)" />
-  <circle cx="300" cy="140" r="16" fill="#ffffff" fill-opacity="0.8" />
-  <rect x="40" y="240" width="520" height="65" rx="8" fill="#0f172a" fill-opacity="0.6" />
-  <text x="60" y="270" font-family="-apple-system, sans-serif" font-size="20" font-weight="700" fill="#ffffff">PH510 — Quantum Annealing Circuit Simulator</text>
-  <text x="60" y="292" font-family="-apple-system, sans-serif" font-size="14" fill="#a7f3d0">Qubit entanglement simulation with WebAssembly &amp; Rust</text>
+  <rect width="600" height="340" fill="#11100E"/>
+  <rect width="600" height="340" fill="url(#grid3)"/>
+  <line x1="0" y1="42" x2="600" y2="42" stroke="#F4F0E8" stroke-opacity="0.08"/>
+  <text x="24" y="26" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" letter-spacing="1.2" fill="#9B9589">FIG. 03 // PH-510 · 24-QUBIT ADIABATIC ANNEALING</text>
+  <text x="576" y="26" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" fill="#FF4D2D" text-anchor="end">-60% MEM</text>
+  <!-- Energy Gap Curves -->
+  <path d="M 48 86 C 170 88, 235 162, 300 158 C 365 154, 430 88, 552 84" fill="none" stroke="#F4F0E8" stroke-opacity="0.55" stroke-width="1.5"/>
+  <path d="M 48 250 C 170 248, 235 182, 300 186 C 365 190, 430 248, 552 252" fill="none" stroke="#9B9589" stroke-opacity="0.65" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <!-- Minimum Spectral Gap Marker -->
+  <line x1="300" y1="158" x2="300" y2="186" stroke="#FF4D2D" stroke-width="2"/>
+  <circle cx="300" cy="158" r="4" fill="#FF4D2D"/>
+  <circle cx="300" cy="186" r="4" fill="#FF4D2D"/>
+  <text x="314" y="176" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.5" fill="#FF4D2D">Δmin = 0.042</text>
+  <!-- Coupling Lattice Indicators -->
+  <g fill="#F4F0E8" fill-opacity="0.5">
+    <circle cx="90" cy="172" r="2.5"/><circle cx="120" cy="172" r="2.5"/><circle cx="150" cy="172" r="2.5"/>
+    <circle cx="450" cy="172" r="2.5"/><circle cx="480" cy="172" r="2.5"/><circle cx="510" cy="172" r="2.5"/>
+  </g>
+  <line x1="0" y1="292" x2="600" y2="292" stroke="#F4F0E8" stroke-opacity="0.08"/>
+  <text x="24" y="318" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.5" fill="#9B9589">HAMILTONIAN H(s) · WASM SIMD KERNEL</text>
+  <text x="576" y="318" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.5" fill="#F4F0E8" text-anchor="end">Rust / Wasm</text>
 </svg>

@@ -1,115 +1,121 @@
 /**
- * CampusConnect — LinkedIn-Inspired Academic Design Tokens & Theme Variables
+ * CampusConnect — Editorial Warm Dark Design System
  * css/variables.css
+ *
+ * Inspired by Read.cv, Linear, and Arc Browser:
+ * Deep warm obsidian canvas, hairline cream borders, Instrument Serif display,
+ * Plus Jakarta Sans UI, JetBrains Mono technical metadata, and disciplined
+ * Electric Vermilion (#FF4D2D) accents.
  */
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
-  /* Color Palette — Primary (LinkedIn Blue) */
-  --color-primary-50: #e8f3ff;
-  --color-primary-100: #d0e8ff;
-  --color-primary-200: #a8d4ff;
-  --color-primary-300: #70b5f9;
-  --color-primary-400: #378fe9;
-  --color-primary-500: #0a66c2;
-  --color-primary-600: #0a66c2;
-  --color-primary-700: #004182;
-  --color-primary-800: #003166;
-  --color-primary-900: #002044;
-  --color-primary: #0a66c2;
-  --color-primary-hover: #004182;
-  --color-primary-light: #e8f3ff;
-  --color-primary-contrast: #ffffff;
+  /* Signature Accent — Electric Vermilion (Use with Discipline) */
+  --color-primary-50: rgba(255, 77, 45, 0.08);
+  --color-primary-100: rgba(255, 77, 45, 0.14);
+  --color-primary-200: rgba(255, 77, 45, 0.24);
+  --color-primary-300: #FF8A75;
+  --color-primary-400: #FF6B52;
+  --color-primary-500: #FF4D2D;
+  --color-primary-600: #FF4D2D;
+  --color-primary-700: #E03E1F;
+  --color-primary-800: #B83118;
+  --color-primary-900: #7A1F0E;
+  --color-primary: #FF4D2D;
+  --color-primary-hover: #FF664A;
+  --color-primary-light: rgba(255, 77, 45, 0.12);
+  --color-primary-contrast: #FFFFFF;
 
-  /* Color Palette — Secondary (Warm Slate / Academic Indigo) */
-  --color-secondary-50: #f3f2ef;
-  --color-secondary-100: #e6e4df;
-  --color-secondary-200: #d3d0c8;
-  --color-secondary-300: #b2afa5;
-  --color-secondary-500: #56687a;
-  --color-secondary-600: #425364;
-  --color-secondary-700: #2f3e4d;
-  --color-secondary: #56687a;
-  --color-secondary-hover: #3c4c5c;
+  /* Secondary — Warm Obsidian / Basalt */
+  --color-secondary-50: rgba(244, 240, 232, 0.05);
+  --color-secondary-100: rgba(244, 240, 232, 0.09);
+  --color-secondary-200: rgba(244, 240, 232, 0.14);
+  --color-secondary-300: rgba(244, 240, 232, 0.22);
+  --color-secondary-500: #9B9589;
+  --color-secondary-600: #24201C;
+  --color-secondary-700: #F4F0E8;
+  --color-secondary: #24201C;
+  --color-secondary-hover: #2E2924;
 
-  /* Color Palette — Accent / Success (LinkedIn Forest Green) */
-  --color-accent-50: #e8f5ee;
-  --color-accent-100: #c8e8d7;
-  --color-accent-500: #057642;
-  --color-accent-600: #046236;
-  --color-accent-700: #034d2a;
-  --color-accent: #057642;
-  --color-accent-hover: #046236;
-  --color-success: #057642;
-  --color-success-bg: #e8f5ee;
+  /* Accent / Status — Restrained Warm Earth & Vermilion */
+  --color-accent-50: rgba(255, 77, 45, 0.1);
+  --color-accent-100: rgba(255, 77, 45, 0.18);
+  --color-accent-500: #FF4D2D;
+  --color-accent-600: #E03E1F;
+  --color-accent-700: #F4F0E8;
+  --color-accent: #FF4D2D;
+  --color-accent-hover: #FF664A;
 
-  /* Status Colors */
-  --color-warning-50: #fdf4e3;
-  --color-warning-500: #b24020;
-  --color-warning-600: #915907;
-  --color-warning: #c37d16;
-  --color-warning-bg: #fdf4e3;
+  --color-success: #A3B19B;
+  --color-success-bg: rgba(163, 177, 155, 0.12);
 
-  --color-danger-50: #fdeaea;
-  --color-danger-500: #cc1016;
-  --color-danger-600: #a80c12;
-  --color-danger: #cc1016;
-  --color-danger-bg: #fdeaea;
+  --color-warning-50: rgba(229, 153, 82, 0.12);
+  --color-warning-500: #E59952;
+  --color-warning-600: #E59952;
+  --color-warning: #E59952;
+  --color-warning-bg: rgba(229, 153, 82, 0.12);
 
-  --color-info-50: #e8f3ff;
-  --color-info-500: #0a66c2;
-  --color-info-600: #004182;
-  --color-info: #0a66c2;
+  --color-danger-50: rgba(255, 77, 45, 0.12);
+  --color-danger-500: #FF4D2D;
+  --color-danger-600: #FF6B52;
+  --color-danger: #FF4D2D;
+  --color-danger-bg: rgba(255, 77, 45, 0.12);
 
-  /* Neutrals (Warm LinkedIn Canvas Scale) */
-  --color-gray-50: #f9f8f6;
-  --color-gray-100: #f4f2ee;
-  --color-gray-200: #e0dfdc;
-  --color-gray-300: #c9c7c2;
-  --color-gray-400: #9e9c96;
-  --color-gray-500: #666666;
-  --color-gray-600: #4d4d4d;
-  --color-gray-700: #333333;
-  --color-gray-800: #1d2226;
-  --color-gray-900: #000000;
+  --color-info-50: rgba(244, 240, 232, 0.06);
+  --color-info-500: #9B9589;
+  --color-info-600: #F4F0E8;
+  --color-info: #9B9589;
 
-  /* Semantic Light Surfaces */
-  --bg-body: #f4f2ee;
-  --bg-surface: #ffffff;
-  --bg-surface-hover: #ebebea;
-  --bg-surface-active: #e0dfdc;
-  --bg-surface-subtle: #f8f7f5;
-  --bg-sidebar: #ffffff;
-  --bg-card: #ffffff;
-  --bg-input: #ffffff;
-  --bg-modal-overlay: rgba(0, 0, 0, 0.55);
+  /* Warm Neutral Scale */
+  --color-gray-50: #F4F0E8;
+  --color-gray-100: #E6E0D4;
+  --color-gray-200: #CFC8BA;
+  --color-gray-300: #B4AD9E;
+  --color-gray-400: #9B9589;
+  --color-gray-500: #787267;
+  --color-gray-600: #57524A;
+  --color-gray-700: #2C2723;
+  --color-gray-800: #1E1B18;
+  --color-gray-900: #0B0A09;
+
+  /* Locked-In Editorial Warm Dark Surfaces */
+  --bg-body: #0D0C0B;
+  --bg-surface: #161412;
+  --bg-surface-hover: #1E1B18;
+  --bg-surface-active: #26221E;
+  --bg-surface-subtle: #12100E;
+  --bg-sidebar: #11100E;
+  --bg-card: #161412;
+  --bg-input: #11100E;
+  --bg-modal-overlay: rgba(8, 7, 6, 0.82);
 
   /* Typography Colors */
-  --text-primary: rgba(0, 0, 0, 0.9);
-  --text-secondary: rgba(0, 0, 0, 0.65);
-  --text-muted: rgba(0, 0, 0, 0.52);
-  --text-inverse: #ffffff;
-  --text-link: #0a66c2;
-  --text-link-hover: #004182;
+  --text-primary: #F4F0E8;
+  --text-secondary: #9B9589;
+  --text-muted: #6E695F;
+  --text-inverse: #0D0C0B;
+  --text-link: #F4F0E8;
+  --text-link-hover: #FF4D2D;
 
-  /* Border Colors */
-  --border-color: #e0dfdc;
-  --border-color-light: #ebe9e4;
-  --border-color-strong: #c2c0bb;
-  --border-focus: #0a66c2;
+  /* Hairline Borders */
+  --border-color: rgba(244, 240, 232, 0.08);
+  --border-color-light: rgba(244, 240, 232, 0.05);
+  --border-color-strong: rgba(244, 240, 232, 0.16);
+  --border-focus: #FF4D2D;
 
-  /* Typography */
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  /* Editorial Font Roles */
+  --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --font-xs: 0.75rem;     /* 12px */
-  --font-sm: 0.875rem;    /* 14px */
-  --font-base: 1rem;      /* 16px */
-  --font-lg: 1.125rem;    /* 18px */
-  --font-xl: 1.25rem;     /* 20px */
-  --font-2xl: 1.5rem;     /* 24px */
-  --font-3xl: 1.875rem;   /* 30px */
+  --font-xs: 0.75rem;      /* 12px */
+  --font-sm: 0.875rem;     /* 14px */
+  --font-base: 1rem;       /* 16px */
+  --font-lg: 1.125rem;     /* 18px */
+  --font-xl: 1.375rem;     /* 22px */
+  --font-2xl: 1.75rem;     /* 28px */
+  --font-3xl: 2.5rem;      /* 40px */
 
   --font-weight-normal: 400;
   --font-weight-medium: 500;
@@ -117,11 +123,11 @@
   --font-weight-bold: 700;
   --font-weight-extrabold: 800;
 
-  --line-height-tight: 1.25;
-  --line-height-normal: 1.48;
-  --line-height-relaxed: 1.62;
+  --line-height-tight: 1.16;
+  --line-height-normal: 1.56;
+  --line-height-relaxed: 1.68;
 
-  /* Spacing */
+  /* Spacing Scale */
   --space-1: 0.25rem;  /* 4px */
   --space-2: 0.5rem;   /* 8px */
   --space-3: 0.75rem;  /* 12px */
@@ -133,31 +139,32 @@
   --space-10: 2.5rem;  /* 40px */
   --space-12: 3rem;    /* 48px */
 
-  /* Border Radii (Crisp LinkedIn card geometry + pill actions) */
-  --radius-sm: 4px;
+  /* Border Radii */
+  --radius-sm: 5px;
   --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 14px;
-  --radius-2xl: 18px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
   --radius-full: 9999px;
 
-  /* Shadows (Flat bordered elevation) */
-  --shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.04);
-  --shadow-sm: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
-  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
-  --shadow-xl: 0 16px 36px rgba(0, 0, 0, 0.18);
+  /* Tactile Hairline Shadows */
+  --shadow-xs: 0 1px 0 rgba(244, 240, 232, 0.03) inset;
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.32), 0 1px 0 rgba(244, 240, 232, 0.03) inset;
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.44);
+  --shadow-lg: 0 18px 46px rgba(0, 0, 0, 0.56);
+  --shadow-xl: 0 28px 64px rgba(0, 0, 0, 0.68);
 
-  /* Transitions */
-  --transition-fast: 140ms cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-base: 220ms cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-slow: 320ms cubic-bezier(0.4, 0, 0.2, 1);
+  /* Physical Editorial Easing */
+  --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-fast: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-base: 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-slow: 420ms cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Layout dimensions (LinkedIn 3-column proportion) */
-  --navbar-height: 56px;
-  --sidebar-width: 240px;
-  --right-sidebar-width: 300px;
-  --max-content-width: 1180px;
+  /* Asymmetric Editorial Layout Dimensions */
+  --navbar-height: 54px;
+  --sidebar-width: 224px;
+  --right-sidebar-width: 296px;
+  --max-content-width: 1260px;
 
   /* Z-index layers */
   --z-index-dropdown: 1000;
@@ -168,49 +175,80 @@
   --z-index-toast: 1080;
 }
 
-/* Dark Mode Tokens — LinkedIn Charcoal */
+/* Explicit Dark Theme (matches :root Editorial Warm Dark) */
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --color-primary: #378fe9;
-  --color-primary-hover: #70b5f9;
-  --color-primary-light: rgba(112, 181, 249, 0.16);
-  --color-primary-contrast: #000000;
+  --bg-body: #0D0C0B;
+  --bg-surface: #161412;
+  --bg-surface-hover: #1E1B18;
+  --bg-surface-active: #26221E;
+  --bg-surface-subtle: #12100E;
+  --bg-sidebar: #11100E;
+  --bg-card: #161412;
+  --bg-input: #11100E;
+  --bg-modal-overlay: rgba(8, 7, 6, 0.82);
 
-  --bg-body: #000000;
-  --bg-surface: #1d2226;
-  --bg-surface-hover: #2c3339;
-  --bg-surface-active: #38434f;
-  --bg-surface-subtle: #14181b;
-  --bg-sidebar: #1d2226;
-  --bg-card: #1d2226;
-  --bg-input: #0e1215;
-  --bg-modal-overlay: rgba(0, 0, 0, 0.78);
+  --text-primary: #F4F0E8;
+  --text-secondary: #9B9589;
+  --text-muted: #6E695F;
+  --text-inverse: #0D0C0B;
+  --text-link: #F4F0E8;
+  --text-link-hover: #FF4D2D;
 
-  --text-primary: rgba(255, 255, 255, 0.92);
-  --text-secondary: rgba(255, 255, 255, 0.68);
-  --text-muted: rgba(255, 255, 255, 0.48);
-  --text-inverse: #000000;
-  --text-link: #70b5f9;
-  --text-link-hover: #a8d4ff;
+  --border-color: rgba(244, 240, 232, 0.08);
+  --border-color-light: rgba(244, 240, 232, 0.05);
+  --border-color-strong: rgba(244, 240, 232, 0.16);
+  --border-focus: #FF4D2D;
 
-  --border-color: #38434f;
-  --border-color-light: #2b343d;
-  --border-color-strong: #4d5b6a;
-  --border-focus: #70b5f9;
+  --color-primary: #FF4D2D;
+  --color-primary-hover: #FF664A;
+  --color-primary-light: rgba(255, 77, 45, 0.12);
+  --color-primary-contrast: #FFFFFF;
+}
 
-  --color-secondary-50: rgba(112, 181, 249, 0.12);
-  --color-secondary-300: #9eb3c7;
-  --color-accent: #37b26c;
-  --color-accent-50: rgba(55, 178, 108, 0.16);
-  --color-success: #37b26c;
-  --color-success-bg: rgba(55, 178, 108, 0.16);
-  --color-warning-50: rgba(245, 158, 11, 0.16);
-  --color-danger-50: rgba(239, 68, 68, 0.16);
+/* Optional Archival Paper Light Theme */
+[data-theme="light"] {
+  color-scheme: light;
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-sm: 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.6);
-  --shadow-xl: 0 20px 40px rgba(0, 0, 0, 0.72);
+  --bg-body: #F4F0E8;
+  --bg-surface: #FAF7F2;
+  --bg-surface-hover: #EDE7DB;
+  --bg-surface-active: #E3DBCC;
+  --bg-surface-subtle: #EFEAE0;
+  --bg-sidebar: #F4F0E8;
+  --bg-card: #FAF7F2;
+  --bg-input: #FFFFFF;
+  --bg-modal-overlay: rgba(22, 20, 18, 0.56);
+
+  --text-primary: #161412;
+  --text-secondary: #5C574F;
+  --text-muted: #847E73;
+  --text-inverse: #F4F0E8;
+  --text-link: #161412;
+  --text-link-hover: #E03E1F;
+
+  --border-color: rgba(22, 20, 18, 0.1);
+  --border-color-light: rgba(22, 20, 18, 0.06);
+  --border-color-strong: rgba(22, 20, 18, 0.2);
+  --border-focus: #E03E1F;
+
+  --color-primary: #E03E1F;
+  --color-primary-hover: #C83418;
+  --color-primary-light: rgba(224, 62, 31, 0.1);
+  --color-primary-contrast: #FFFFFF;
+
+  --color-secondary: #E7E0D3;
+  --color-secondary-hover: #DCD4C4;
+  --color-success: #4F6248;
+  --color-success-bg: rgba(79, 98, 72, 0.12);
+  --color-warning: #B3691E;
+  --color-warning-50: rgba(179, 105, 30, 0.12);
+  --color-danger: #C93218;
+  --color-danger-50: rgba(201, 50, 24, 0.1);
+
+  --shadow-xs: 0 1px 2px rgba(22, 20, 18, 0.04);
+  --shadow-sm: 0 2px 10px rgba(22, 20, 18, 0.06);
+  --shadow-md: 0 10px 28px rgba(22, 20, 18, 0.1);
+  --shadow-lg: 0 18px 46px rgba(22, 20, 18, 0.14);
 }

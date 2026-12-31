@@ -221,3 +221,7 @@
   box-shadow: var(--shadow-md);
   border-color: var(--border-color-strong);
 }
+
+/* Editorial Warm Dark Typography (v4.0.0) */
+.friends-page-title { font-family: var(--font-serif); font-size: 2rem; font-weight: 400; letter-spacing: -0.02em; }
+.user-card, .friend-card, .directory-card { background: var(--bg-card); border-radius: var(--radius-lg); }

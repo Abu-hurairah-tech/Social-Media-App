@@ -271,3 +271,8 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Editorial Warm Dark Typography (v4.0.0) */
+#marketplacePageHeading, .product-title { font-family: var(--font-serif); font-weight: 400; letter-spacing: -0.02em; }
+#marketplacePageHeading { font-size: 2rem; }
+.product-price { font-family: var(--font-mono); color: var(--color-primary); }

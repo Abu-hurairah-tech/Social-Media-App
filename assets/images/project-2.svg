@@ -1,16 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="600" height="340" viewBox="0 0 600 340">
   <defs>
-    <linearGradient id="p2" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#4f46e5" />
-      <stop offset="50%" stop-color="#7c3aed" />
-      <stop offset="100%" stop-color="#a855f7" />
-    </linearGradient>
+    <pattern id="grid2" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#F4F0E8" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
   </defs>
-  <rect width="600" height="340" rx="12" fill="url(#p2)" />
-  <circle cx="300" cy="140" r="70" fill="none" stroke="#ffffff" stroke-width="3" stroke-opacity="0.4" />
-  <circle cx="300" cy="140" r="45" fill="#ffffff" fill-opacity="0.15" />
-  <path d="M260 140 h80 M300 100 v80" stroke="#ffffff" stroke-width="2" stroke-opacity="0.7" />
-  <rect x="40" y="240" width="520" height="65" rx="8" fill="#0f172a" fill-opacity="0.6" />
-  <text x="60" y="270" font-family="-apple-system, sans-serif" font-size="20" font-weight="700" fill="#ffffff">AI602 — Medical Image Segmentation with U-Net</text>
-  <text x="60" y="292" font-family="-apple-system, sans-serif" font-size="14" fill="#d8b4fe">Automated lesion detection in PyTorch &amp; TensorRT</text>
+  <rect width="600" height="340" fill="#11100E"/>
+  <rect width="600" height="340" fill="url(#grid2)"/>
+  <line x1="0" y1="42" x2="600" y2="42" stroke="#F4F0E8" stroke-opacity="0.08"/>
+  <text x="24" y="26" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" letter-spacing="1.2" fill="#9B9589">FIG. 02 // AI-602 · 3D U-NET VOLUMETRIC MRI</text>
+  <text x="576" y="26" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" fill="#FF4D2D" text-anchor="end">DICE 0.912</text>
+  <!-- Encoder/Decoder Skip Connections -->
+  <g stroke="#F4F0E8" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="3 3" fill="none">
+    <path d="M128 110 H472"/>
+    <path d="M188 164 H412"/>
+    <path d="M248 218 H352"/>
+  </g>
+  <!-- Layer Bars -->
+  <g fill="#161412" stroke="#F4F0E8" stroke-opacity="0.4" stroke-width="1.2">
+    <rect x="92" y="88" width="36" height="44" rx="2"/>
+    <rect x="152" y="138" width="36" height="52" rx="2"/>
+    <rect x="212" y="188" width="36" height="60" rx="2"/>
+    <rect x="472" y="88" width="36" height="44" rx="2"/>
+    <rect x="412" y="138" width="36" height="52" rx="2"/>
+    <rect x="352" y="188" width="36" height="60" rx="2"/>
+  </g>
+  <!-- Bottleneck Tensor -->
+  <rect x="276" y="220" width="48" height="48" rx="3" fill="#1C1513" stroke="#FF4D2D" stroke-width="1.6"/>
+  <circle cx="300" cy="244" r="6" fill="#FF4D2D"/>
+  <!-- Contour Ring -->
+  <circle cx="300" cy="146" r="34" fill="none" stroke="#F4F0E8" stroke-opacity="0.16" stroke-width="1"/>
+  <circle cx="300" cy="146" r="20" fill="none" stroke="#FF4D2D" stroke-opacity="0.7" stroke-width="1.2"/>
+  <line x1="258" y1="146" x2="342" y2="146" stroke="#9B9589" stroke-opacity="0.35"/>
+  <line x1="300" y1="104" x2="300" y2="188" stroke="#9B9589" stroke-opacity="0.35"/>
+  <line x1="0" y1="292" x2="600" y2="292" stroke="#F4F0E8" stroke-opacity="0.08"/>
+  <text x="24" y="318" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.5" fill="#9B9589">FP16 QUANTIZATION · 4.2X SPEEDUP · TENSORRT</text>
+  <text x="576" y="318" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.5" fill="#F4F0E8" text-anchor="end">PyTorch / CUDA</text>
 </svg>

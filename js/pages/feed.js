@@ -107,6 +107,11 @@ function updateComposerAuthorInfo(user) {
     avatarImg.src = user.avatar;
     avatarImg.alt = user.name || 'User avatar';
   }
+  const collapsedAvatar = document.getElementById('composerCollapsedAvatar');
+  if (collapsedAvatar && user.avatar) {
+    collapsedAvatar.src = user.avatar;
+    collapsedAvatar.alt = user.name || 'User avatar';
+  }
   if (nameEl && user.name) {
     nameEl.textContent = user.name;
   }
@@ -196,9 +201,10 @@ export function renderFeed() {
   const activeAds = typeof state.getActiveAds === 'function' ? state.getActiveAds('feed') : state.getAdCampaigns();
   const inlineAd = activeAds && activeAds.length > 0 ? activeAds[0] : null;
 
-  // Render each post using renderPostCard
+  // Render each post using renderPostCard with staggered entrance
   posts.forEach((post, index) => {
     const cardEl = renderPostCard(post);
+    cardEl.style.setProperty('--stagger', String(Math.min(index, 8)));
     container.appendChild(cardEl);
 
     if (inlineAd && index === 1) {
@@ -236,6 +242,12 @@ export function renderFeed() {
  * Configures listeners for composer creation form and media/code tools
  */
 function setupComposerListeners() {
+  const composerCard = document.getElementById('postComposer');
+  const collapsedTrigger = document.getElementById('composerCollapsedTrigger');
+  const btnCollapse = document.getElementById('btnCollapseComposer');
+  const btnMastheadPublish = document.getElementById('btnMastheadPublish');
+  const quickCodeTrigger = document.getElementById('composerQuickCode');
+
   const composerForm = document.getElementById('post-composer-form');
   const contentTextarea = document.getElementById('composerContent');
   const courseCodeSelect = document.getElementById('composerCourseCode');
@@ -248,6 +260,32 @@ function setupComposerListeners() {
   const mediaPreviewContainer = document.getElementById('composerMediaPreviewContainer');
   const mediaLabel = document.getElementById('composerMediaLabel');
   const btnRemoveMedia = document.getElementById('btnRemoveMedia');
+
+  const setExpanded = (expanded, focusCode = false) => {
+    if (!composerCard) return;
+    composerCard.classList.toggle('is-expanded', expanded);
+    if (collapsedTrigger) collapsedTrigger.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    if (expanded) {
+      setTimeout(() => {
+        if (focusCode && codeSnippetContainer && codeSnippetTextarea) {
+          codeSnippetContainer.classList.remove('hidden');
+          codeSnippetTextarea.focus();
+        } else {
+          titleInput?.focus();
+        }
+      }, 60);
+    }
+  };
+
+  collapsedTrigger?.addEventListener('click', (e) => {
+    const clickedCode = quickCodeTrigger && quickCodeTrigger.contains(e.target);
+    setExpanded(true, clickedCode);
+  });
+  collapsedTrigger?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded(true); }
+  });
+  btnMastheadPublish?.addEventListener('click', () => setExpanded(true));
+  btnCollapse?.addEventListener('click', () => setExpanded(false));
 
   // 1. Toggle Code Snippet Container
   if (btnToggleCode && codeSnippetContainer) {
@@ -327,11 +365,12 @@ function setupComposerListeners() {
           authorId: currentUser ? currentUser.id : 'u1'
         });
 
-        // Reset composer form
+        // Reset and smoothly collapse composer form
         composerForm.reset();
         attachedMedia = null;
         if (codeSnippetContainer) codeSnippetContainer.classList.add('hidden');
         if (mediaPreviewContainer) mediaPreviewContainer.classList.add('hidden');
+        setExpanded(false);
       } catch (err) {
         console.error('Post creation failed:', err);
       }
@@ -353,21 +392,32 @@ function setupFilterTabsListeners() {
       renderFeed();
     });
   });
+  updateFilterTabsUI(currentFilter);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => updateFilterTabsUI(currentFilter));
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => updateFilterTabsUI(currentFilter));
+    }
+  }
 }
 
 /**
- * Updates UI active class for filter navigation tabs
+ * Updates UI active class and slides vermilion indicator underline
  * @param {string} filter
  */
 function updateFilterTabsUI(filter) {
   const tabs = document.querySelectorAll('.feed-filter-tab');
+  let activeTab = null;
   tabs.forEach((tab) => {
-    if (tab.dataset.filter === filter) {
-      tab.classList.add('active');
-    } else {
-      tab.classList.remove('active');
-    }
+    const isActive = tab.dataset.filter === filter;
+    tab.classList.toggle('active', isActive);
+    if (isActive) activeTab = tab;
   });
+  const indicator = document.getElementById('feedFilterIndicator');
+  if (indicator && activeTab) {
+    indicator.style.width = `${activeTab.offsetWidth}px`;
+    indicator.style.transform = `translateX(${activeTab.offsetLeft}px)`;
+  }
 }
 
 /**
@@ -424,12 +474,12 @@ function renderOpportunitiesWidget() {
         const applied = uid && Array.isArray(o.applicantIds) && o.applicantIds.includes(uid);
         return `
           <li class="study-group-item">
-            <div class="study-group-meta" style="flex: 1; min-width: 0;">
-              <span class="font-xs font-weight-semibold" style="display:block; word-break: break-word;">${escapeHtml(o.title)}</span>
-              <span class="font-xs text-muted">${escapeHtml(o.organization)} &bull; ${escapeHtml(o.type)}</span>
+            <div class="study-group-meta">
+              <span class="font-xs font-weight-semibold" style="display:block; color:var(--text-primary); line-height:1.35;">${escapeHtml(o.title)}</span>
+              <span class="font-mono text-muted" style="font-size:0.64rem;">${escapeHtml(o.organization)} &middot; ${escapeHtml(o.type)}</span>
             </div>
-            <button type="button" class="btn ${applied ? 'btn-success' : 'btn-outline-primary'} btn-xs opp-widget-apply" style="flex-shrink: 0;" data-id="${escapeHtml(o.id)}" ${applied ? 'disabled' : ''}>
-              ${applied ? 'Applied' : 'Apply'}
+            <button type="button" class="opp-hover-apply opp-widget-apply ${applied ? 'is-applied' : ''}" data-id="${escapeHtml(o.id)}" ${applied ? 'disabled' : ''}>
+              ${applied ? '&#10003; Applied' : 'Apply &rarr;'}
             </button>
           </li>
         `;

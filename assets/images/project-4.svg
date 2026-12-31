@@ -1,16 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="600" height="340" viewBox="0 0 600 340">
   <defs>
-    <linearGradient id="p4" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ea580c" />
-      <stop offset="50%" stop-color="#f59e0b" />
-      <stop offset="100%" stop-color="#eab308" />
-    </linearGradient>
+    <pattern id="grid4" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#F4F0E8" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
   </defs>
-  <rect width="600" height="340" rx="12" fill="url(#p4)" />
-  <rect x="230" y="80" width="140" height="90" rx="10" fill="#ffffff" fill-opacity="0.2" />
-  <circle cx="260" cy="180" r="18" fill="#1e293b" />
-  <circle cx="340" cy="180" r="18" fill="#1e293b" />
-  <rect x="40" y="240" width="520" height="65" rx="8" fill="#0f172a" fill-opacity="0.6" />
-  <text x="60" y="270" font-family="-apple-system, sans-serif" font-size="20" font-weight="700" fill="#ffffff">ROB401 — Autonomous Campus Delivery Rover</text>
-  <text x="60" y="292" font-family="-apple-system, sans-serif" font-size="14" fill="#fef08a">LiDAR-based SLAM and obstacle avoidance with ROS 2</text>
+  <rect width="600" height="340" fill="#11100E"/>
+  <rect width="600" height="340" fill="url(#grid4)"/>
+  <line x1="0" y1="42" x2="600" y2="42" stroke="#F4F0E8" stroke-opacity="0.08"/>
+  <text x="24" y="26" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" letter-spacing="1.2" fill="#9B9589">FIG. 04 // ROB-401 · 2D LIDAR SLAM SCAN</text>
+  <text x="576" y="26" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" fill="#FF4D2D" text-anchor="end">20 HZ</text>
+  <!-- Polar Radar Rings -->
+  <g fill="none" stroke="#F4F0E8" stroke-opacity="0.11" stroke-width="1">
+    <circle cx="300" cy="168" r="102"/>
+    <circle cx="300" cy="168" r="68"/>
+    <circle cx="300" cy="168" r="34"/>
+    <line x1="184" y1="168" x2="416" y2="168"/>
+    <line x1="300" y1="54" x2="300" y2="280"/>
+  </g>
+  <!-- SLAM Trajectory Spline -->
+  <path d="M 164 236 C 210 210, 240 162, 300 168 C 350 172, 392 128, 444 96" fill="none" stroke="#FF4D2D" stroke-width="2"/>
+  <circle cx="300" cy="168" r="6" fill="#FF4D2D"/>
+  <circle cx="444" cy="96" r="4" fill="#F4F0E8"/>
+  <!-- Obstacle Point Cloud -->
+  <g fill="#F4F0E8" fill-opacity="0.6">
+    <circle cx="232" cy="118" r="2.2"/><circle cx="242" cy="112" r="2.2"/><circle cx="252" cy="110" r="2.2"/>
+    <circle cx="358" cy="214" r="2.2"/><circle cx="368" cy="206" r="2.2"/><circle cx="376" cy="196" r="2.2"/>
+    <circle cx="222" cy="202" r="2"/><circle cx="230" cy="210" r="2"/>
+  </g>
+  <line x1="0" y1="292" x2="600" y2="292" stroke="#F4F0E8" stroke-opacity="0.08"/>
+  <text x="24" y="318" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.5" fill="#9B9589">UNION -> LIBRARY · OBSTACLE CLEARANCE: 0.85m</text>
+  <text x="576" y="318" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.5" fill="#F4F0E8" text-anchor="end">ROS 2 / C++</text>
 </svg>

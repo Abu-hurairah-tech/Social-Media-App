@@ -479,16 +479,17 @@ function setupThemeToggle() {
   const applyTheme = (theme) => {
     document.documentElement.setAttribute('data-theme', theme);
     try {
+      localStorage.setItem('editorial_theme_v4', theme);
       localStorage.setItem('theme', theme);
     } catch (e) {}
   };
 
   const getSavedTheme = () => {
     try {
-      const saved = localStorage.getItem('theme');
-      if (saved) return saved;
+      const saved = localStorage.getItem('editorial_theme_v4');
+      if (saved === 'dark' || saved === 'light') return saved;
     } catch (e) {}
-    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return 'dark';
   };
 
   applyTheme(getSavedTheme());
