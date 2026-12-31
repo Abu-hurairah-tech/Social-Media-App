@@ -14,6 +14,61 @@ import { getBasePath } from './navbar.js';
 
 export const createModal = openModal;
 
+const REACTION_KEYS = ['like', 'heart', 'celebrate', 'idea', 'thinking'];
+
+const REACTION_META = {
+  like: {
+    label: 'Like',
+    icon: (size, fill) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>`
+  },
+  heart: {
+    label: 'Love',
+    icon: (size, fill) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>`
+  },
+  celebrate: {
+    label: 'Celebrate',
+    icon: (size, fill) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2z"></path></svg>`
+  },
+  idea: {
+    label: 'Insightful',
+    icon: (size, fill) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"></path><path d="M9 18h6"></path><path d="M10 22h4"></path></svg>`
+  },
+  thinking: {
+    label: 'Curious',
+    icon: (size, fill) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>`
+  }
+};
+
+function getReactionSvg(key, size = 16, filled = false) {
+  const meta = REACTION_META[key] || REACTION_META.like;
+  return meta.icon(size, filled ? 'currentColor' : 'none');
+}
+
+function getUserActiveReaction(reactions, userId) {
+  if (!reactions || typeof reactions !== 'object') return null;
+  for (const key of REACTION_KEYS) {
+    if (Array.isArray(reactions[key]) && reactions[key].includes(userId)) {
+      return key;
+    }
+  }
+  return null;
+}
+
+function renderReactionChipsHtml(reactions) {
+  const chips = REACTION_KEYS.map((key) => {
+    const count = Array.isArray(reactions[key]) ? reactions[key].length : 0;
+    if (count <= 0) return '';
+    const label = REACTION_META[key].label;
+    return `<span class="reaction-chip" title="${label}" aria-label="${count} ${label}">${getReactionSvg(key, 12, false)}<span>${count}</span></span>`;
+  }).filter(Boolean);
+
+  return `
+    <div class="post-reaction-chips">
+      ${chips.length > 0 ? chips.join('') : '<span class="font-xs text-muted">Be the first to react</span>'}
+    </div>
+  `;
+}
+
 let globalPopoverListenerAttached = false;
 
 function ensureGlobalPopoverListener() {
@@ -143,16 +198,6 @@ export function renderPostCard(post, options = {}) {
 
   // Safe reaction extraction
   const reactions = post.reactions || { like: [], heart: [], celebrate: [], idea: [], thinking: [] };
-  const getReactionCount = (key) => (Array.isArray(reactions[key]) ? reactions[key].length : 0);
-  const userHasReacted = (key) => Array.isArray(reactions[key]) && reactions[key].includes(currentUserId);
-
-  const likeCount = getReactionCount('like');
-  const heartCount = getReactionCount('heart');
-  const celebrateCount = getReactionCount('celebrate');
-  const ideaCount = getReactionCount('idea');
-  const thinkingCount = getReactionCount('thinking');
-  const totalReactions = likeCount + heartCount + celebrateCount + ideaCount + thinkingCount;
-
   const commentsCount = typeof post.commentsCount === 'number' ? post.commentsCount : 0;
   const sharesCount = typeof post.sharesCount === 'number' ? post.sharesCount : 0;
 
@@ -229,20 +274,13 @@ function highlightCodeSnippet(rawCode) {
     `;
   }
 
-  // Reaction chip icons
-  const reactionChipsHtml = `
-    <div class="post-reaction-chips">
-      ${likeCount > 0 ? `<span class="reaction-chip" title="Like">&#128077; ${likeCount}</span>` : ''}
-      ${heartCount > 0 ? `<span class="reaction-chip" title="Love">&#10084;&#65039; ${heartCount}</span>` : ''}
-      ${celebrateCount > 0 ? `<span class="reaction-chip" title="Celebrate">&#127881; ${celebrateCount}</span>` : ''}
-      ${ideaCount > 0 ? `<span class="reaction-chip" title="Insightful">&#128161; ${ideaCount}</span>` : ''}
-      ${thinkingCount > 0 ? `<span class="reaction-chip" title="Curious">&#129300; ${thinkingCount}</span>` : ''}
-      ${totalReactions === 0 ? '<span class="font-xs text-muted">Be the first to react</span>' : ''}
-    </div>
-  `;
+  // Reaction chip icons (crisp monochrome SVGs, zero emojis)
+  const reactionChipsHtml = renderReactionChipsHtml(reactions);
 
-  // Determine active reaction & bookmark user state
-  const isLiked = userHasReacted('like') || userHasReacted('heart') || userHasReacted('celebrate') || userHasReacted('idea') || userHasReacted('thinking');
+  // Determine active user reaction & bookmark state
+  const activeReactionKey = getUserActiveReaction(reactions, currentUserId);
+  const isReacted = Boolean(activeReactionKey);
+  const activeReactionMeta = activeReactionKey ? REACTION_META[activeReactionKey] : REACTION_META.like;
   const isBookmarked = typeof state.isPostBookmarked === 'function' ? state.isPostBookmarked(post.id) : false;
 
   card.innerHTML = `
@@ -299,21 +337,19 @@ function highlightCodeSnippet(rawCode) {
 
     <!-- Interactive Action Tray: Multi-Reactions Bar, Comment Toggle, Share Modal -->
     <div class="post-action-tray">
-      <!-- Reaction Picker Popover (Hidden by default) -->
+      <!-- Reaction Picker Popover (Hidden by default, crisp SVG icons) -->
       <div class="reactions-popover reaction-picker-popover hidden" id="reactionPopover-${post.id}" role="toolbar" aria-label="Coursework reactions">
-        <button type="button" class="reaction-picker-btn" data-reaction="like" aria-label="React with Like" title="Like">&#128077;</button>
-        <button type="button" class="reaction-picker-btn" data-reaction="heart" aria-label="React with Love" title="Love">&#10084;&#65039;</button>
-        <button type="button" class="reaction-picker-btn" data-reaction="celebrate" aria-label="React with Celebrate" title="Celebrate">&#127881;</button>
-        <button type="button" class="reaction-picker-btn" data-reaction="idea" aria-label="React with Insightful" title="Insightful">&#128161;</button>
-        <button type="button" class="reaction-picker-btn" data-reaction="thinking" aria-label="React with Curious" title="Curious">&#129300;</button>
+        ${REACTION_KEYS.map((key) => `
+          <button type="button" class="reaction-picker-btn ${activeReactionKey === key ? 'is-selected' : ''}" data-reaction="${key}" aria-label="React with ${REACTION_META[key].label}" title="${REACTION_META[key].label}">
+            ${getReactionSvg(key, 17, activeReactionKey === key)}
+          </button>
+        `).join('')}
       </div>
 
       <!-- Main Action Buttons -->
-      <button type="button" class="post-action-btn btn-reaction-toggle ${isLiked ? 'active' : ''}" aria-label="Like or react to post" id="btnReaction-${post.id}">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="${isLiked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2">
-          <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path>
-        </svg>
-        <span class="reaction-btn-label">${isLiked ? 'Reacted' : 'Like'}</span>
+      <button type="button" class="post-action-btn btn-reaction-toggle ${isReacted ? 'active' : ''}" data-active-reaction="${activeReactionKey || ''}" aria-label="${isReacted ? `${activeReactionMeta.label} reaction active` : 'React to post'}" id="btnReaction-${post.id}">
+        <span class="reaction-btn-icon">${getReactionSvg(activeReactionKey || 'like', 16, isReacted)}</span>
+        <span class="reaction-btn-label">${activeReactionMeta.label}</span>
       </button>
 
       <button type="button" class="post-action-btn btn-comment-toggle" aria-label="Toggle comments for post" id="btnCommentToggle-${post.id}">
@@ -497,14 +533,15 @@ function attachPostCardListeners(card, post, base = '') {
     popover.addEventListener('mouseenter', showPopover);
     popover.addEventListener('mouseleave', hidePopover);
 
-    // Direct click trigger: displays popover if hidden, otherwise toggles default reaction
+    // Direct click trigger: displays popover if hidden, otherwise toggles active/default reaction
     reactionBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (popover.classList.contains('hidden')) {
         showPopover();
       } else {
         try {
-          state.toggleReaction(post.id, 'like');
+          const currentActive = reactionBtn.dataset.activeReaction || 'like';
+          state.toggleReaction(post.id, currentActive);
           refreshPostReactions(card, post.id);
           popover.classList.add('hidden');
         } catch (err) {
@@ -736,7 +773,7 @@ function attachPostCardListeners(card, post, base = '') {
             <!-- Option 1: Share to Feed (with quote thought) -->
             <div class="share-option-card mb-3">
               <div class="share-option-header">
-                <span class="share-option-icon">&#128221;</span>
+                <span class="share-option-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg></span>
                 <strong class="font-sm text-primary">Share to Feed</strong>
               </div>
               <p class="font-xs text-muted mb-2">Quote this showcase onto your feed with academic commentary.</p>
@@ -757,7 +794,7 @@ function attachPostCardListeners(card, post, base = '') {
             <!-- Option 2: Share to Study Group -->
             <div class="share-option-card mb-3">
               <div class="share-option-header">
-                <span class="share-option-icon">&#128101;</span>
+                <span class="share-option-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span>
                 <strong class="font-sm text-primary">Share to Study Group</strong>
               </div>
               <p class="font-xs text-muted mb-2">Share directly with your group members and study cohort.</p>
@@ -774,7 +811,7 @@ function attachPostCardListeners(card, post, base = '') {
             <!-- Option 3: Copy Direct Link -->
             <div class="share-option-card">
               <div class="share-option-header">
-                <span class="share-option-icon">&#128279;</span>
+                <span class="share-option-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></span>
                 <strong class="font-sm text-primary">Direct Showcase Link</strong>
               </div>
               <div class="flex items-center gap-2 mt-2">
@@ -900,40 +937,33 @@ function refreshPostReactions(card, postId) {
   const currentUserId = currentUser ? currentUser.id : 'u1';
   const reactions = post.reactions || { like: [], heart: [], celebrate: [], idea: [], thinking: [] };
 
-  const getReactionCount = (key) => (Array.isArray(reactions[key]) ? reactions[key].length : 0);
-  const userHasReacted = (key) => Array.isArray(reactions[key]) && reactions[key].includes(currentUserId);
-
-  const likeCount = getReactionCount('like');
-  const heartCount = getReactionCount('heart');
-  const celebrateCount = getReactionCount('celebrate');
-  const ideaCount = getReactionCount('idea');
-  const thinkingCount = getReactionCount('thinking');
-
   const summaryContainer = card.querySelector('.reactions-summary-left');
   if (summaryContainer) {
-    summaryContainer.innerHTML = `
-      <div class="post-reaction-chips">
-        ${likeCount > 0 ? `<span class="reaction-chip" title="Like">&#128077; ${likeCount}</span>` : ''}
-        ${heartCount > 0 ? `<span class="reaction-chip" title="Love">&#10084;&#65039; ${heartCount}</span>` : ''}
-        ${celebrateCount > 0 ? `<span class="reaction-chip" title="Celebrate">&#127881; ${celebrateCount}</span>` : ''}
-        ${ideaCount > 0 ? `<span class="reaction-chip" title="Insightful">&#128161; ${ideaCount}</span>` : ''}
-        ${thinkingCount > 0 ? `<span class="reaction-chip" title="Curious">&#129300; ${thinkingCount}</span>` : ''}
-        ${(likeCount + heartCount + celebrateCount + ideaCount + thinkingCount) === 0 ? '<span class="font-xs text-muted">Be the first to react</span>' : ''}
-      </div>
-    `;
+    summaryContainer.innerHTML = renderReactionChipsHtml(reactions);
   }
 
+  const activeReactionKey = getUserActiveReaction(reactions, currentUserId);
+  const isReacted = Boolean(activeReactionKey);
+  const activeMeta = activeReactionKey ? REACTION_META[activeReactionKey] : REACTION_META.like;
+
   const reactionBtn = card.querySelector(`#btnReaction-${postId}`);
-  const isLiked = userHasReacted('like') || userHasReacted('heart') || userHasReacted('celebrate') || userHasReacted('idea') || userHasReacted('thinking');
   if (reactionBtn) {
-    if (isLiked) {
-      reactionBtn.classList.add('active');
-      const label = reactionBtn.querySelector('.reaction-btn-label');
-      if (label) label.textContent = 'Reacted';
-    } else {
-      reactionBtn.classList.remove('active');
-      const label = reactionBtn.querySelector('.reaction-btn-label');
-      if (label) label.textContent = 'Like';
-    }
+    reactionBtn.classList.toggle('active', isReacted);
+    reactionBtn.dataset.activeReaction = activeReactionKey || '';
+    reactionBtn.setAttribute('aria-label', isReacted ? `${activeMeta.label} reaction active` : 'React to post');
+    const iconWrap = reactionBtn.querySelector('.reaction-btn-icon');
+    if (iconWrap) iconWrap.innerHTML = getReactionSvg(activeReactionKey || 'like', 16, isReacted);
+    const label = reactionBtn.querySelector('.reaction-btn-label');
+    if (label) label.textContent = activeMeta.label;
+  }
+
+  const popover = card.querySelector(`#reactionPopover-${postId}`);
+  if (popover) {
+    popover.querySelectorAll('.reaction-picker-btn').forEach((btn) => {
+      const key = btn.dataset.reaction || 'like';
+      const selected = activeReactionKey === key;
+      btn.classList.toggle('is-selected', selected);
+      btn.innerHTML = getReactionSvg(key, 17, selected);
+    });
   }
 }
