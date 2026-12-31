@@ -13,6 +13,8 @@
 
 html {
   font-size: 16px;
+  color-scheme: dark;
+  background-color: var(--bg-body);
   -webkit-text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -29,6 +31,19 @@ body {
   background-color: var(--bg-body);
   transition: background-color var(--transition-base), color var(--transition-base);
   overflow-x: clip;
+  position: relative;
+}
+
+/* Tactile Editorial Film Grain Overlay (2.6% opacity SVG fractalNoise) */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0.026;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
 }
 
 /* Responsive Media */

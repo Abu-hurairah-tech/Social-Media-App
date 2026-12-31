@@ -1,18 +1,44 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="600" height="340" viewBox="0 0 600 340">
   <defs>
-    <linearGradient id="p1" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1e3a8a" />
-      <stop offset="50%" stop-color="#2563eb" />
-      <stop offset="100%" stop-color="#3b82f6" />
-    </linearGradient>
+    <pattern id="grid1" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#F4F0E8" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
   </defs>
-  <rect width="600" height="340" rx="12" fill="url(#p1)" />
-  <circle cx="150" cy="170" r="45" fill="#ffffff" fill-opacity="0.15" />
-  <circle cx="300" cy="120" r="35" fill="#ffffff" fill-opacity="0.2" />
-  <circle cx="450" cy="190" r="50" fill="#ffffff" fill-opacity="0.12" />
-  <line x1="150" y1="170" x2="300" y2="120" stroke="#ffffff" stroke-width="3" stroke-opacity="0.6" stroke-dasharray="6,6" />
-  <line x1="300" y1="120" x2="450" y2="190" stroke="#ffffff" stroke-width="3" stroke-opacity="0.6" stroke-dasharray="6,6" />
-  <rect x="40" y="240" width="520" height="65" rx="8" fill="#0f172a" fill-opacity="0.6" />
-  <text x="60" y="270" font-family="-apple-system, sans-serif" font-size="20" font-weight="700" fill="#ffffff">CS501 — Distributed Raft Consensus Engine</text>
-  <text x="60" y="292" font-family="-apple-system, sans-serif" font-size="14" fill="#93c5fd">Fault-tolerant distributed log replication in Go &amp; gRPC</text>
+  <rect width="600" height="340" fill="#11100E"/>
+  <rect width="600" height="340" fill="url(#grid1)"/>
+  <line x1="0" y1="42" x2="600" y2="42" stroke="#F4F0E8" stroke-opacity="0.08"/>
+  <text x="24" y="26" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" letter-spacing="1.2" fill="#9B9589">FIG. 01 // CS-501 · RAFT QUORUM TOPOLOGY</text>
+  <text x="576" y="26" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" fill="#FF4D2D" text-anchor="end">p99: 4.1ms</text>
+  <!-- Replication Links -->
+  <g stroke="#9B9589" stroke-opacity="0.38" stroke-width="1.2" stroke-dasharray="4 4">
+    <line x1="300" y1="158" x2="145" y2="112"/>
+    <line x1="300" y1="158" x2="455" y2="112"/>
+    <line x1="300" y1="158" x2="178" y2="236"/>
+    <line x1="300" y1="158" x2="422" y2="236"/>
+  </g>
+  <g stroke="#FF4D2D" stroke-opacity="0.8" stroke-width="1.4">
+    <line x1="300" y1="158" x2="145" y2="112"/>
+    <line x1="300" y1="158" x2="455" y2="112"/>
+  </g>
+  <!-- Quorum Perimeter -->
+  <circle cx="300" cy="166" r="108" fill="none" stroke="#F4F0E8" stroke-opacity="0.08" stroke-dasharray="2 6"/>
+  <!-- Follower Nodes -->
+  <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" text-anchor="middle">
+    <circle cx="145" cy="112" r="24" fill="#161412" stroke="#F4F0E8" stroke-opacity="0.32" stroke-width="1.2"/>
+    <text x="145" y="115" fill="#F4F0E8">N2</text>
+    <circle cx="455" cy="112" r="24" fill="#161412" stroke="#F4F0E8" stroke-opacity="0.32" stroke-width="1.2"/>
+    <text x="455" y="115" fill="#F4F0E8">N3</text>
+    <circle cx="178" cy="236" r="24" fill="#161412" stroke="#9B9589" stroke-opacity="0.4" stroke-width="1.2"/>
+    <text x="178" y="239" fill="#9B9589">N4</text>
+    <circle cx="422" cy="236" r="24" fill="#161412" stroke="#9B9589" stroke-opacity="0.4" stroke-width="1.2"/>
+    <text x="422" y="239" fill="#9B9589">N5</text>
+    <!-- Leader Node -->
+    <circle cx="300" cy="158" r="38" fill="none" stroke="#FF4D2D" stroke-opacity="0.28" stroke-width="1"/>
+    <circle cx="300" cy="158" r="28" fill="#1C1513" stroke="#FF4D2D" stroke-width="1.6"/>
+    <text x="300" y="156" fill="#F4F0E8" font-weight="600">N1</text>
+    <text x="300" y="168" fill="#FF4D2D" font-size="7" letter-spacing="0.8">LEADER</text>
+  </g>
+  <line x1="0" y1="292" x2="600" y2="292" stroke="#F4F0E8" stroke-opacity="0.08"/>
+  <text x="24" y="318" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.5" fill="#9B9589">TERM 14 · QUORUM 3/5 ACK · SPLIT-BRAIN: 0</text>
+  <text x="576" y="318" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.5" fill="#F4F0E8" text-anchor="end">Go / gRPC</text>
 </svg>

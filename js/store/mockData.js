@@ -127,6 +127,7 @@ export const mockData = {
       tags: ["#CS501", "#DistributedSystems", "#GoLang", "#FinalProject"],
       content: "Excited to share our completed term project for Advanced Distributed Systems! We designed a fault-tolerant Raft cluster with leader election, log replication, and snapshotting. Handled network partitions with zero split-brain.",
       media: "assets/images/project-1.svg",
+      codeSnippet: "func (rf *Raft) startElection(term uint64) {\n    rf.mu.Lock()\n    rf.currentTerm, rf.votedFor = term, rf.me\n    rf.state = Candidate\n    args := RequestVoteArgs{Term: term, CandidateID: rf.me}\n    rf.mu.Unlock()\n    // Broadcast RequestVote RPCs to quorum peers\n    go rf.broadcastVotes(args, len(rf.peers)/2+1)\n}",
       reactions: {
         like: ["u2", "u3"],
         heart: ["u2"],
@@ -165,6 +166,7 @@ export const mockData = {
       tags: ["#WebTech", "#VanillaJS", "#FrontendArchitecture", "#Coursework"],
       content: "Completed the Web Technologies milestone! Built an entire component-driven responsive dashboard using pure HTML5, CSS3 Custom Properties, and ES6 Modules without external framework overhead.",
       media: "",
+      codeSnippet: "function createStore(initial) {\n  const listeners = new Map();\n  const subscribe = (topic, fn) => {\n    const set = listeners.get(topic) ?? new Set();\n    listeners.set(topic, set.add(fn));\n    return () => set.delete(fn);\n  };\n  const publish = (topic, payload) =>\n    listeners.get(topic)?.forEach((fn) => fn(payload));\n  return { state: initial, subscribe, publish };\n}",
       reactions: {
         like: ["u1", "u2", "u4"],
         heart: ["u1"],
@@ -184,6 +186,7 @@ export const mockData = {
       tags: ["#Bioinformatics", "#Genomics", "#Nextflow", "#Research"],
       content: "Pipeline deployed on the university HPC cluster. Scaled variant calling across 128 whole-exome sequencing samples in under 3 hours with automated quality metrics.",
       media: "",
+      codeSnippet: "process CALL_VARIANTS_GATK {\n  tag \"$sample_id\"\n  cpus 8\n  memory '24 GB'\n  input:  tuple val(sample_id), path(bam), path(bai)\n  output: path(\"${sample_id}.filtered.vcf.gz\")\n  script:\n    \"gatk HaplotypeCaller -R ref.fa -I ${bam} -O ${sample_id}.vcf.gz\"\n}",
       reactions: {
         like: ["u2", "u5"],
         heart: ["u3"],
@@ -203,6 +206,7 @@ export const mockData = {
       tags: ["#Cybersecurity", "#Cryptography", "#FormalVerification", "#Thesis"],
       content: "Verified nonces and session key forward secrecy against replay attacks using automated theorem provers. Manuscript preprint submitted to IEEE S&P.",
       media: "",
+      codeSnippet: "pub fn verify_ephemeral_nonce(\n    transcript: &[u8; 32],\n    nonce: &[u8; 24],\n    seen: &mut HashSet<[u8; 24]>,\n) -> Result<SessionKey, ProtocolError> {\n    if !seen.insert(*nonce) {\n        return Err(ProtocolError::ReplayDetected);\n    }\n    Ok(kdf_derive_forward_secret(transcript, nonce))\n}",
       reactions: {
         like: ["u1", "u2"],
         heart: [],

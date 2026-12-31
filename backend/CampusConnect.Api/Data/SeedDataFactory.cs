@@ -137,6 +137,7 @@ public static class SeedDataFactory
                     Tags = new() { "#CS501", "#DistributedSystems", "#GoLang", "#FinalProject" },
                     Content = "Excited to share our completed term project for Advanced Distributed Systems! We designed a fault-tolerant Raft cluster with leader election, log replication, and snapshotting. Handled network partitions with zero split-brain.",
                     Media = "assets/images/project-1.svg",
+                    CodeSnippet = "func (rf *Raft) startElection(term uint64) {\n    rf.mu.Lock()\n    rf.currentTerm, rf.votedFor = term, rf.me\n    rf.state = Candidate\n    args := RequestVoteArgs{Term: term, CandidateID: rf.me}\n    rf.mu.Unlock()\n    // Broadcast RequestVote RPCs to quorum peers\n    go rf.broadcastVotes(args, len(rf.peers)/2+1)\n}",
                     Reactions = new() { ["like"] = new() { "u2", "u3" }, ["heart"] = new() { "u2" }, ["celebrate"] = new() { "u4" }, ["idea"] = new() { "u5" }, ["thinking"] = new() },
                     CommentsCount = 3, SharesCount = 5, Comments = ForPost("p1"), CreatedAt = "2026-11-01T14:30:00Z"
                 },
@@ -155,6 +156,7 @@ public static class SeedDataFactory
                     Tags = new() { "#WebTech", "#VanillaJS", "#FrontendArchitecture", "#Coursework" },
                     Content = "Completed the Web Technologies milestone! Built an entire component-driven responsive dashboard using pure HTML5, CSS3 Custom Properties, and ES6 Modules without external framework overhead.",
                     Media = "",
+                    CodeSnippet = "function createStore(initial) {\n  const listeners = new Map();\n  const subscribe = (topic, fn) => {\n    const set = listeners.get(topic) ?? new Set();\n    listeners.set(topic, set.add(fn));\n    return () => set.delete(fn);\n  };\n  const publish = (topic, payload) =>\n    listeners.get(topic)?.forEach((fn) => fn(payload));\n  return { state: initial, subscribe, publish };\n}",
                     Reactions = new() { ["like"] = new() { "u1", "u2", "u4" }, ["heart"] = new() { "u1" }, ["celebrate"] = new() { "u1" }, ["idea"] = new() { "u2" }, ["thinking"] = new() },
                     CommentsCount = 2, SharesCount = 2, Comments = ForPost("p3"), CreatedAt = "2026-11-02T16:45:00Z"
                 },
@@ -164,6 +166,7 @@ public static class SeedDataFactory
                     Tags = new() { "#Bioinformatics", "#Genomics", "#Nextflow", "#Research" },
                     Content = "Pipeline deployed on the university HPC cluster. Scaled variant calling across 128 whole-exome sequencing samples in under 3 hours with automated quality metrics.",
                     Media = "",
+                    CodeSnippet = "process CALL_VARIANTS_GATK {\n  tag \"$sample_id\"\n  cpus 8\n  memory '24 GB'\n  input:  tuple val(sample_id), path(bam), path(bai)\n  output: path(\"${sample_id}.filtered.vcf.gz\")\n  script:\n    \"gatk HaplotypeCaller -R ref.fa -I ${bam} -O ${sample_id}.vcf.gz\"\n}",
                     Reactions = new() { ["like"] = new() { "u2", "u5" }, ["heart"] = new() { "u3" }, ["celebrate"] = new() { "u2" }, ["idea"] = new() { "u1" }, ["thinking"] = new() },
                     CommentsCount = 1, SharesCount = 3, Comments = ForPost("p4"), CreatedAt = "2026-11-03T11:20:00Z"
                 },
@@ -173,6 +176,7 @@ public static class SeedDataFactory
                     Tags = new() { "#Cybersecurity", "#Cryptography", "#FormalVerification", "#Thesis" },
                     Content = "Verified nonces and session key forward secrecy against replay attacks using automated theorem provers. Manuscript preprint submitted to IEEE S&P.",
                     Media = "",
+                    CodeSnippet = "pub fn verify_ephemeral_nonce(\n    transcript: &[u8; 32],\n    nonce: &[u8; 24],\n    seen: &mut HashSet<[u8; 24]>,\n) -> Result<SessionKey, ProtocolError> {\n    if !seen.insert(*nonce) {\n        return Err(ProtocolError::ReplayDetected);\n    }\n    Ok(kdf_derive_forward_secret(transcript, nonce))\n}",
                     Reactions = new() { ["like"] = new() { "u1", "u2" }, ["heart"] = new(), ["celebrate"] = new() { "u1" }, ["idea"] = new() { "u4" }, ["thinking"] = new() { "u3" } },
                     CommentsCount = 2, SharesCount = 4, Comments = ForPost("p5"), CreatedAt = "2026-11-03T18:00:00Z"
                 },
