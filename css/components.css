@@ -190,77 +190,83 @@
 }
 
 /* ==========================================================================
-   Badges — Monochrome Hairline Metadata (Vermilion Strictly for Urgency)
+   Badges — Clean Editorial Typographic Metadata (No Boxy AI Pills)
    ========================================================================== */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 0.24rem 0.55rem;
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
   font-weight: var(--font-weight-medium);
-  letter-spacing: 0.03em;
-  line-height: 1.1;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-color);
-  background-color: rgba(244, 240, 232, 0.04);
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  border-radius: 0;
+  border: none;
+  background-color: transparent;
   color: var(--text-secondary);
   white-space: nowrap;
 }
 
 .badge-primary {
-  background-color: rgba(255, 77, 45, 0.11);
-  border-color: rgba(255, 77, 45, 0.28);
-  color: var(--color-primary);
+  background-color: transparent;
+  border: none;
+  color: #FF6B52;
+  font-weight: var(--font-weight-semibold);
 }
 
 .badge-secondary {
-  background-color: rgba(244, 240, 232, 0.04);
-  border-color: var(--border-color);
+  background-color: transparent;
+  border: none;
   color: var(--text-secondary);
 }
 
 .badge-accent,
 .badge-success {
-  background-color: var(--color-success-bg);
-  border-color: rgba(163, 177, 155, 0.24);
+  background-color: transparent;
+  border: none;
   color: var(--color-success);
+  font-weight: var(--font-weight-medium);
 }
 
 .badge-warning {
-  background-color: var(--color-warning-bg);
-  border-color: rgba(229, 153, 82, 0.26);
+  background-color: transparent;
+  border: none;
   color: var(--color-warning);
 }
 
 .badge-danger {
-  background-color: var(--color-danger-bg);
-  border-color: rgba(255, 77, 45, 0.3);
+  background-color: transparent;
+  border: none;
   color: var(--color-primary);
 }
 
 .badge-course {
-  background-color: rgba(244, 240, 232, 0.05);
+  background-color: transparent;
   color: var(--text-primary);
-  border: 1px solid rgba(244, 240, 232, 0.12);
+  border: none;
+  border-bottom: 1px solid rgba(244, 240, 232, 0.22);
+  padding-bottom: 1px;
   font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
-[data-theme="dark"] .badge-primary { color: #FF6B52; background-color: rgba(255, 77, 45, 0.12); }
-[data-theme="dark"] .badge-secondary { color: #9B9589; background-color: rgba(244, 240, 232, 0.04); }
+[data-theme="dark"] .badge-primary { color: #FF6B52; background-color: transparent; }
+[data-theme="dark"] .badge-secondary { color: #9B9589; background-color: transparent; }
 [data-theme="dark"] .badge-accent,
-[data-theme="dark"] .badge-success { color: #B4C2AC; background-color: rgba(163, 177, 155, 0.12); }
-[data-theme="dark"] .badge-warning { color: #E59952; background-color: rgba(229, 153, 82, 0.12); }
-[data-theme="dark"] .badge-danger { color: #FF6B52; background-color: rgba(255, 77, 45, 0.14); }
-[data-theme="dark"] .badge-course { color: #F4F0E8; background-color: rgba(244, 240, 232, 0.05); border-color: rgba(244, 240, 232, 0.12); }
+[data-theme="dark"] .badge-success { color: #B4C2AC; background-color: transparent; }
+[data-theme="dark"] .badge-warning { color: #E59952; background-color: transparent; }
+[data-theme="dark"] .badge-danger { color: #FF6B52; background-color: transparent; }
+[data-theme="dark"] .badge-course { color: #F4F0E8; background-color: transparent; border-color: rgba(244, 240, 232, 0.22); }
 
 /* Light archival theme overrides */
-[data-theme="light"] .badge { background-color: rgba(22, 20, 18, 0.04); border-color: rgba(22, 20, 18, 0.12); color: #5C574F; }
-[data-theme="light"] .badge-course { background-color: rgba(22, 20, 18, 0.05); border-color: rgba(22, 20, 18, 0.16); color: #161412; }
+[data-theme="light"] .badge { background-color: transparent; border: none; color: #5C574F; }
+[data-theme="light"] .badge-course { background-color: transparent; border-bottom: 1px solid rgba(22, 20, 18, 0.26); color: #161412; }
 [data-theme="light"] .badge-primary,
-[data-theme="light"] .badge-danger { color: #C83418; background-color: rgba(224, 62, 31, 0.1); border-color: rgba(224, 62, 31, 0.28); }
+[data-theme="light"] .badge-danger { color: #C83418; background-color: transparent; border: none; }
 
 /* ==========================================================================
    Form Controls

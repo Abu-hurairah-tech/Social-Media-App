@@ -258,7 +258,7 @@ public sealed class AuthController : ControllerBase
                 Major = major,
                 Department = department,
                 Semester = InputSanitizer.ClampText(request.Semester, 40, "Fall 2026"),
-                University = InputSanitizer.ClampText(request.University, 120, "Pacific University"),
+                University = InputSanitizer.ClampText(request.University, 120, "Punjab University"),
                 Year = InputSanitizer.ClampText(request.Year, 40, "Freshman"),
                 Bio = InputSanitizer.ClampText(request.Bio, 1000, "Student scholar showcasing coursework, projects, and research."),
                 Avatar = InputSanitizer.SanitizeSafeUrlOrPath(request.Avatar, "assets/images/avatar-1.svg"),

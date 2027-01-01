@@ -5,6 +5,7 @@
 
 import { renderNavbar, initTheme } from '../components/navbar.js';
 import { renderSidebar, renderMobileBottomNav } from '../components/sidebar.js';
+import { resolveUserAvatar } from '../utils/avatar.js';
 import { escapeHtml, getAuthorInitials } from '../components/postCard.js';
 import { state } from '../store/state.js';
 
@@ -116,7 +117,7 @@ function renderIncomingRequests(currentUser) {
       <article class="card friend-request-card" data-request-id="${escapeHtml(req.id)}">
         <div class="peer-card-top">
           <span class="avatar avatar-md">
-            <img src="${escapeHtml(resolveAvatar(sender.avatar))}" alt="${escapeHtml(sender.name)}" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\\'avatar-fallback\\'>${escapeHtml(initials)}</div>';" />
+            <img src="${escapeHtml(resolveUserAvatar(sender.avatar, sender.name, '../'))}" alt="${escapeHtml(sender.name)}" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\\'avatar-fallback\\'>${escapeHtml(initials)}</div>';" />
           </span>
           <div class="peer-card-meta">
             <a href="profile.html?userId=${escapeHtml(sender.id)}" class="peer-card-name">${escapeHtml(sender.name)}</a>
@@ -201,7 +202,7 @@ function renderDirectoryAndFriends(currentUser) {
           <article class="card peer-card">
             <div class="peer-card-top">
               <span class="avatar avatar-md">
-                <img src="${escapeHtml(resolveAvatar(peer.avatar))}" alt="${escapeHtml(peer.name)}" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\\'avatar-fallback\\'>${escapeHtml(initials)}</div>';" />
+                <img src="${escapeHtml(resolveUserAvatar(peer.avatar, peer.name, '../'))}" alt="${escapeHtml(peer.name)}" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\\'avatar-fallback\\'>${escapeHtml(initials)}</div>';" />
               </span>
               <div class="peer-card-meta">
                 <a href="profile.html?userId=${escapeHtml(peer.id)}" class="peer-card-name">${escapeHtml(peer.name)}</a>
@@ -248,7 +249,7 @@ function renderDirectoryAndFriends(currentUser) {
           <article class="card peer-card">
             <div class="peer-card-top">
               <span class="avatar avatar-md">
-                <img src="${escapeHtml(resolveAvatar(peer.avatar))}" alt="${escapeHtml(peer.name)}" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\\'avatar-fallback\\'>${escapeHtml(initials)}</div>';" />
+                <img src="${escapeHtml(resolveUserAvatar(peer.avatar, peer.name, '../'))}" alt="${escapeHtml(peer.name)}" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\\'avatar-fallback\\'>${escapeHtml(initials)}</div>';" />
                 <span class="avatar-status online"></span>
               </span>
               <div class="peer-card-meta">
