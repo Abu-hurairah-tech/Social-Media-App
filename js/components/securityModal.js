@@ -70,6 +70,7 @@ export function openSecurityCenterModal(initialTab = 'mfa') {
   let statusType = 'ok';
   let pendingSetup = null;
   let lastRecoveryCodes = null;
+  let pendingEmailCode = null;
   let sessions = [];
   let auditLogs = [];
 
@@ -93,6 +94,7 @@ export function openSecurityCenterModal(initialTab = 'mfa') {
   const render = () => {
     const user = state.getCurrentUser();
     const mfaEnabled = Boolean(user && user.twoFactorEnabled);
+    const emailVerified = Boolean(user && user.emailVerified);
     const offlineBanner = !state.backendConnected
       ? `<div class="sec-status err">Live ASP.NET Core backend is offline. Start the server on port 5000 to manage live MFA, sessions, and audit logs.</div>`
       : '';
@@ -104,6 +106,25 @@ export function openSecurityCenterModal(initialTab = 'mfa') {
     if (activeTab === 'mfa') {
       tabContent = `
         ${statusHtml}
+        <div class="sec-box">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <div class="font-sm font-weight-semibold">University Email Verification</div>
+              <div class="font-xs text-secondary mt-1">${esc(user?.email || 'Not set')}</div>
+            </div>
+            <span class="badge ${emailVerified ? 'badge-success' : 'badge-warning'}">${emailVerified ? 'Verified' : 'Unverified'}</span>
+          </div>
+          ${!emailVerified ? `
+            <div class="mt-3 flex gap-2 flex-wrap items-center">
+              <button type="button" class="btn btn-outline btn-xs" id="secSendEmailCodeBtn" ${!state.backendConnected ? 'disabled' : ''}>Send 6-Digit Verification Code</button>
+              ${pendingEmailCode ? `<span class="font-xs text-muted">Demo code: <strong class="text-primary">${esc(pendingEmailCode)}</strong></span>` : ''}
+            </div>
+            <form id="secConfirmEmailForm" class="mt-2 flex gap-2 flex-wrap items-center">
+              <input type="text" id="secEmailCodeInput" class="form-control form-control-sm" style="max-width:150px;" placeholder="6-digit code" maxlength="8" required />
+              <button type="submit" class="btn btn-primary btn-xs" ${!state.backendConnected ? 'disabled' : ''}>Verify Email</button>
+            </form>
+          ` : ''}
+        </div>
         <div class="sec-box">
           <div class="flex items-center justify-between flex-wrap gap-2">
             <div>
@@ -247,6 +268,35 @@ export function openSecurityCenterModal(initialTab = 'mfa') {
         render();
         loadRemoteData();
       });
+    });
+
+    modalEl.querySelector('#secSendEmailCodeBtn')?.addEventListener('click', async () => {
+      const res = await apiClient.sendEmailVerification();
+      if (res && res.ok) {
+        pendingEmailCode = res.data.previewCode || null;
+        statusMsg = res.data.message || 'Verification code sent.';
+        statusType = 'ok';
+      } else {
+        statusMsg = (res && res.data && res.data.message) || 'Could not send verification code.';
+        statusType = 'err';
+      }
+      render();
+    });
+
+    modalEl.querySelector('#secConfirmEmailForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = modalEl.querySelector('#secEmailCodeInput')?.value.trim();
+      const res = await apiClient.confirmEmailVerification(code);
+      if (res && res.ok) {
+        pendingEmailCode = null;
+        if (user) { user.emailVerified = true; state.saveState(); }
+        statusMsg = res.data.message || 'Email verified!';
+        statusType = 'ok';
+      } else {
+        statusMsg = (res && res.data && res.data.message) || 'Invalid verification code.';
+        statusType = 'err';
+      }
+      render();
     });
 
     modalEl.querySelector('#secSetup2faBtn')?.addEventListener('click', async () => {

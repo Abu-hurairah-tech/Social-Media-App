@@ -533,6 +533,163 @@ async function main() {
     assert.strictEqual(r.json.opportunities.length, 4);
   });
 
+  await runTest('26. SQLite EF Core 10 telemetry in /api/health & server-side pagination GET /api/posts?page=1&limit=3', async () => {
+    const h = await req('GET', '/api/health');
+    assert.strictEqual(h.status, 200);
+    assert.ok(h.json.database && h.json.database.engine.includes('SQLite'), 'Health must report SQLite engine');
+    assert.strictEqual(h.json.database.walMode, true, 'SQLite WAL mode must be active');
+    assert.ok(Array.isArray(h.json.database.migrations) && h.json.database.migrations.length >= 3, 'Must report applied migrations');
+
+    const p1 = await req('GET', '/api/posts?page=1&limit=3');
+    assert.strictEqual(p1.status, 200);
+    assert.strictEqual(p1.json.items.length, 3);
+    assert.strictEqual(p1.json.totalCount, 8);
+    assert.strictEqual(p1.json.totalPages, 3);
+    assert.strictEqual(p1.json.hasMore, true);
+
+    const p3 = await req('GET', '/api/posts?page=3&limit=3');
+    assert.strictEqual(p3.status, 200);
+    assert.strictEqual(p3.json.items.length, 2);
+    assert.strictEqual(p3.json.hasMore, false);
+  });
+
+  await runTest('27. Multipart file upload validates PNG/PDF magic bytes & rejects spoofed SVG/HTML', async () => {
+    const hLogin = await req('POST', '/api/auth/login', { identifier: 'harry@univ.edu', password: 'Password123!' });
+    const token = hLogin.json.token;
+
+    // Valid 1x1 PNG
+    const pngBytes = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex');
+    const fdPng = new FormData();
+    fdPng.append('file', new Blob([pngBytes], { type: 'image/png' }), 'test.png');
+    fdPng.append('category', 'post');
+    const upPng = await fetch(`${BASE_URL}/api/uploads`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fdPng });
+    const pngJson = await upPng.json();
+    assert.strictEqual(upPng.status, 201, `PNG upload failed: ${JSON.stringify(pngJson)}`);
+    assert.ok(pngJson.url.startsWith('uploads/'));
+
+    const staticGet = await fetch(`${BASE_URL}/${pngJson.url}`);
+    assert.strictEqual(staticGet.status, 200, 'Uploaded PNG must be served from /uploads/');
+    assert.strictEqual(staticGet.headers.get('x-content-type-options'), 'nosniff');
+
+    // Valid minimal PDF
+    const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'utf8');
+    const fdPdf = new FormData();
+    fdPdf.append('file', new Blob([pdfBytes], { type: 'application/pdf' }), 'notes.pdf');
+    const upPdf = await fetch(`${BASE_URL}/api/uploads`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fdPdf });
+    assert.strictEqual(upPdf.status, 201, 'Valid PDF upload must succeed');
+
+    // Spoofed PNG (HTML text inside .png) must be rejected by magic bytes!
+    const fdSpoof = new FormData();
+    fdSpoof.append('file', new Blob(['<script>alert(1)</script>'], { type: 'image/png' }), 'evil.png');
+    const upSpoof = await fetch(`${BASE_URL}/api/uploads`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fdSpoof });
+    assert.strictEqual(upSpoof.status, 400, 'Spoofed PNG magic bytes must be rejected with 400');
+
+    // SVG upload blocked
+    const fdSvg = new FormData();
+    fdSvg.append('file', new Blob(['<svg></svg>'], { type: 'image/svg+xml' }), 'xss.svg');
+    const upSvg = await fetch(`${BASE_URL}/api/uploads`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fdSvg });
+    assert.strictEqual(upSvg.status, 400, 'SVG upload must be blocked with 400');
+  });
+
+  await runTest('28. Comment editing PUT updates text, sets updatedAt & enforces ownership', async () => {
+    const hLogin = await req('POST', '/api/auth/login', { identifier: 'harry@univ.edu', password: 'Password123!' });
+    const eLogin = await req('POST', '/api/auth/login', { identifier: 'elena@univ.edu', password: 'Password123!' });
+
+    const created = await req('POST', '/api/posts/p1/comments', { text: 'Original draft feedback' }, hLogin.json.token);
+    assert.strictEqual(created.status, 201);
+
+    const forbidden = await req('PUT', `/api/posts/p1/comments/${created.json.id}`, { text: 'Hacked' }, eLogin.json.token);
+    assert.strictEqual(forbidden.status, 403, 'Non-author cannot edit comment');
+
+    const edited = await req('PUT', `/api/posts/p1/comments/${created.json.id}`, { text: 'Edited peer feedback' }, hLogin.json.token);
+    assert.strictEqual(edited.status, 200);
+    assert.strictEqual(edited.json.text, 'Edited peer feedback');
+    assert.ok(edited.json.updatedAt, 'Edited comment must include updatedAt timestamp');
+  });
+
+  await runTest('29. Live chat typing endpoint & persistent readBy receipts', async () => {
+    const hLogin = await req('POST', '/api/auth/login', { identifier: 'harry@univ.edu', password: 'Password123!' });
+    const eLogin = await req('POST', '/api/auth/login', { identifier: 'elena@univ.edu', password: 'Password123!' });
+
+    const typing = await req('POST', '/api/chat/conversations/room1/typing', { isTyping: true }, hLogin.json.token);
+    assert.strictEqual(typing.status, 200);
+
+    const sent = await req('POST', '/api/chat/conversations/room1/messages', { text: 'Checking read receipt' }, hLogin.json.token);
+    assert.strictEqual(sent.status, 201);
+    assert.ok(Array.isArray(sent.json.readBy) && sent.json.readBy.includes('u1'));
+
+    const markRead = await req('POST', '/api/chat/conversations/room1/read', {}, eLogin.json.token);
+    assert.strictEqual(markRead.status, 200);
+
+    const msgs = await req('GET', '/api/chat/conversations/room1/messages', undefined, hLogin.json.token);
+    const target = msgs.json.find((m) => m.id === sent.json.id);
+    assert.ok(target && target.readBy.includes('u2'), 'Recipient must be recorded in message.readBy');
+  });
+
+  await runTest('30. RBAC enforces 403 for Students, allows Faculty/Admin moderation & Admin role updates', async () => {
+    const adminLogin = await req('POST', '/api/auth/login', { identifier: 'harry@univ.edu', password: 'Password123!' });
+    const facultyLogin = await req('POST', '/api/auth/login', { identifier: 'elena@univ.edu', password: 'Password123!' });
+    const studentLogin = await req('POST', '/api/auth/login', { identifier: 'marcus@univ.edu', password: 'Password123!' });
+
+    assert.strictEqual((await req('GET', '/api/admin/analytics', undefined, studentLogin.json.token)).status, 403);
+    assert.strictEqual((await req('GET', '/api/admin/reports', undefined, studentLogin.json.token)).status, 403);
+    assert.strictEqual((await req('PATCH', '/api/admin/users/u3/role', { role: 'Admin' }, facultyLogin.json.token)).status, 403);
+
+    const analytics = await req('GET', '/api/admin/analytics', undefined, adminLogin.json.token);
+    assert.strictEqual(analytics.status, 200);
+    assert.ok(analytics.json.database.engine.includes('SQLite'));
+
+    const report = await req('POST', '/api/reports', { targetType: 'post', targetId: 'p8', reason: 'Needs citation check' }, studentLogin.json.token);
+    assert.strictEqual(report.status, 201);
+
+    const repList = await req('GET', '/api/admin/reports?status=pending', undefined, facultyLogin.json.token);
+    assert.strictEqual(repList.status, 200);
+    assert.ok(repList.json.some((r) => r.id === report.json.id));
+
+    const resolved = await req('POST', `/api/admin/reports/${report.json.id}/resolve`, { action: 'dismiss', note: 'Verified valid.' }, facultyLogin.json.token);
+    assert.strictEqual(resolved.status, 200);
+    assert.strictEqual(resolved.json.status, 'dismissed');
+
+    const promoted = await req('PATCH', '/api/admin/users/u3/role', { isVerifiedScholar: true }, adminLogin.json.token);
+    assert.strictEqual(promoted.status, 200);
+    assert.strictEqual(promoted.json.isVerifiedScholar, true);
+  });
+
+  await runTest('31. Email verification & 15-min forgot/reset password token flow', async () => {
+    const email = `resettest_${Date.now()}@univ.edu`;
+    const reg = await req('POST', '/api/auth/register', { name: 'Reset Tester', email, password: 'OldPassword1!', major: 'Computer Science' });
+    assert.strictEqual(reg.status, 201);
+    assert.strictEqual(reg.json.user.emailVerified, false);
+
+    const sendVer = await req('POST', '/api/auth/verify-email/send', {}, reg.json.token);
+    assert.strictEqual(sendVer.status, 200);
+    assert.ok(sendVer.json.previewCode, 'Dev mode should expose previewCode when SMTP unset');
+
+    const confVer = await req('POST', '/api/auth/verify-email/confirm', { code: sendVer.json.previewCode }, reg.json.token);
+    assert.strictEqual(confVer.status, 200);
+    assert.strictEqual(confVer.json.emailVerified, true);
+
+    const forgot = await req('POST', '/api/auth/forgot-password', { email });
+    assert.strictEqual(forgot.status, 200);
+    assert.ok(forgot.json.resetTokenPreview);
+
+    const reset = await req('POST', '/api/auth/reset-password', { email, token: forgot.json.resetTokenPreview, newPassword: 'NewPassword99!' });
+    assert.strictEqual(reset.status, 200);
+
+    const oldSession = await req('GET', '/api/auth/me', undefined, reg.json.token);
+    assert.strictEqual(oldSession.status, 401, 'Password reset must revoke active sessions');
+
+    const newLogin = await req('POST', '/api/auth/login', { identifier: email, password: 'NewPassword99!' });
+    assert.strictEqual(newLogin.status, 200);
+  });
+
+  await runTest('32. Final POST /api/system/reset leaves clean SQLite seed state', async () => {
+    const r = await req('POST', '/api/system/reset', {});
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.json.users.length, 5);
+    assert.strictEqual(r.json.posts.length, 8);
+  });
+
   console.log(`\nIntegration Test Summary: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

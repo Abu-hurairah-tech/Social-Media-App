@@ -174,6 +174,68 @@ export class StateManager {
         break;
       }
 
+      case 'comment:updated': {
+        const { postId, commentId, text, updatedAt, reactions } = payload;
+        if (!postId || !commentId) return;
+        const c = (this.data.comments || []).find((x) => x.id === commentId && x.postId === postId);
+        if (c) {
+          if (text !== undefined) c.text = text;
+          if (updatedAt !== undefined) c.updatedAt = updatedAt;
+          if (reactions !== undefined) c.reactions = reactions;
+        }
+        const post = this.data.posts.find((p) => p.id === postId);
+        const embedded = post && Array.isArray(post.comments)
+          ? post.comments.find((x) => x.id === commentId)
+          : null;
+        if (embedded) {
+          if (text !== undefined) embedded.text = text;
+          if (updatedAt !== undefined) embedded.updatedAt = updatedAt;
+          if (reactions !== undefined) embedded.reactions = reactions;
+        }
+        this.saveState();
+        this.publish('comment:updated', { postId, commentId, text, updatedAt, reactions });
+        break;
+      }
+
+      case 'chat:typing': {
+        this.publish('chat:typing', payload);
+        break;
+      }
+
+      case 'chat:read': {
+        const { roomId, readerId } = payload;
+        if (roomId && readerId && Array.isArray(this.data.messages)) {
+          this.data.messages.forEach((m) => {
+            if (m.conversationId === roomId) {
+              if (!Array.isArray(m.readBy)) m.readBy = [m.senderId];
+              if (!m.readBy.includes(readerId)) m.readBy.push(readerId);
+            }
+          });
+          this.saveState();
+        }
+        this.publish('chat:read', payload);
+        break;
+      }
+
+      case 'user:updated': {
+        if (!payload || !payload.id) return;
+        const idx = this.data.users.findIndex((u) => u.id === payload.id);
+        if (idx > -1) {
+          this.data.users[idx] = { ...this.data.users[idx], ...payload };
+          this.saveState();
+          this.publish('user:updated', this.data.users[idx]);
+          if (this.data.currentUserId === payload.id) {
+            this.publish('auth:changed', this.data.users[idx]);
+          }
+        }
+        break;
+      }
+
+      case 'report:created': {
+        this.publish('report:created', payload);
+        break;
+      }
+
       case 'post:created': {
         if (!payload.id) return;
         if (this.data.posts.some((p) => p.id === payload.id)) return;
@@ -944,6 +1006,86 @@ export class StateManager {
     this.publish('state:posts', this.data.posts);
     this.publish('posts:updated', this.data.posts);
     return newComment;
+  }
+
+  editComment(postId, commentId, newText) {
+    if (!newText || typeof newText !== 'string' || !newText.trim()) {
+      throw new Error('Comment text cannot be empty');
+    }
+    const clean = newText.trim();
+    const now = new Date().toISOString();
+    const c = (this.data.comments || []).find((x) => x.id === commentId && x.postId === postId);
+    if (c) {
+      c.text = clean;
+      c.updatedAt = now;
+    }
+    const post = this.data.posts.find((p) => p.id === postId);
+    const embedded = post && Array.isArray(post.comments)
+      ? post.comments.find((x) => x.id === commentId)
+      : null;
+    if (embedded) {
+      embedded.text = clean;
+      embedded.updatedAt = now;
+    }
+    this.saveState();
+    this._syncApi('PUT', `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`, { text: clean });
+    this._broadcastLocal('comment:updated', { postId, commentId, text: clean, updatedAt: now });
+    this.publish('comment:updated', { postId, commentId, text: clean, updatedAt: now });
+    return c || embedded || null;
+  }
+
+  deleteComment(postId, commentId) {
+    const toRemove = new Set([commentId]);
+    let added = true;
+    while (added) {
+      added = false;
+      (this.data.comments || []).forEach((c) => {
+        const parent = c.parentCommentId || c.parentId;
+        if (c.postId === postId && parent && toRemove.has(parent) && !toRemove.has(c.id)) {
+          toRemove.add(c.id);
+          added = true;
+        }
+      });
+    }
+    if (Array.isArray(this.data.comments)) {
+      this.data.comments = this.data.comments.filter((c) => !(c.postId === postId && toRemove.has(c.id)));
+    }
+    const post = this.data.posts.find((p) => p.id === postId);
+    if (post) {
+      if (Array.isArray(post.comments)) {
+        post.comments = post.comments.filter((c) => !toRemove.has(c.id));
+      }
+      post.commentsCount = Array.isArray(post.comments) ? post.comments.length : Math.max(0, (post.commentsCount || 1) - toRemove.size);
+    }
+    this.saveState();
+    this._syncApi('DELETE', `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`);
+    this._broadcastLocal('comment:deleted', { postId, commentId, removedIds: [...toRemove], commentsCount: post ? post.commentsCount : 0 });
+    this.publish('comment:removed', { postId, removedIds: [...toRemove], commentsCount: post ? post.commentsCount : 0 });
+    return true;
+  }
+
+  toggleCommentReaction(postId, commentId) {
+    const currentUser = this.getCurrentUser();
+    const uid = currentUser ? currentUser.id : 'u1';
+    const c = (this.data.comments || []).find((x) => x.id === commentId && x.postId === postId);
+    if (!c) return null;
+    if (!c.reactions) c.reactions = { like: [] };
+    if (!Array.isArray(c.reactions.like)) c.reactions.like = [];
+    const idx = c.reactions.like.indexOf(uid);
+    if (idx > -1) c.reactions.like.splice(idx, 1);
+    else c.reactions.like.push(uid);
+
+    const post = this.data.posts.find((p) => p.id === postId);
+    const embedded = post && Array.isArray(post.comments)
+      ? post.comments.find((x) => x.id === commentId)
+      : null;
+    if (embedded) embedded.reactions = { like: [...c.reactions.like] };
+
+    this.saveState();
+    this._syncApi('POST', `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}/reactions`, {});
+    this._broadcastLocal('comment:reacted', { postId, commentId, reactions: c.reactions });
+    this.publish('comment:updated', { postId, commentId, reactions: c.reactions });
+    return c;
   }
 
   sharePost(postId, options = {}) {

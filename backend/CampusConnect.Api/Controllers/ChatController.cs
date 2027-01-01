@@ -158,6 +158,7 @@ public sealed class ChatController : ControllerBase
                 ConversationId = roomId,
                 SenderId = senderId,
                 Text = cleanText,
+                ReadBy = new List<string> { senderId },
                 Timestamp = now
             };
 
@@ -198,28 +199,74 @@ public sealed class ChatController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, outcome.Message);
     }
 
-    [HttpPost("conversations/{roomId}/read")]
-    public async Task<IActionResult> MarkRead(string roomId)
+    [HttpPost("conversations/{roomId}/typing")]
+    public async Task<IActionResult> SendTyping(string roomId, [FromBody] ChatTypingRequest? request)
     {
         var actorId = HttpContext.ResolveActorUserId();
-        var outcome = await _store.MutateAsync<(int Status, string? Error)>(db =>
+        var outcome = await _store.ReadAsync<(int Status, string? Error, string UserName, List<string> Recipients)>(db =>
         {
             var conv = db.Conversations.FirstOrDefault(c => c.Id == roomId);
             if (conv is null)
-                return (StatusCodes.Status404NotFound, $"Conversation '{roomId}' not found.");
-
+                return (StatusCodes.Status404NotFound, $"Conversation '{roomId}' not found.", string.Empty, new());
             if (!conv.Participants.Contains(actorId))
-                return (StatusCodes.Status403Forbidden, "You are not a participant in this conversation.");
+                return (StatusCodes.Status403Forbidden, "You are not a participant in this conversation.", string.Empty, new());
 
-            conv.UnreadByUser ??= new Dictionary<string, int>();
-            conv.UnreadByUser[actorId] = 0;
-            conv.UnreadCount = 0;
-            return (StatusCodes.Status200OK, null);
+            var actor = db.Users.FirstOrDefault(u => u.Id == actorId);
+            var recipients = conv.Participants.Where(p => !string.Equals(p, actorId, StringComparison.Ordinal)).ToList();
+            return (StatusCodes.Status200OK, null, actor?.Name ?? "Peer", recipients);
         });
 
         if (outcome.Status != StatusCodes.Status200OK)
             return StatusCode(outcome.Status, new { message = outcome.Error });
 
-        return Ok(new { roomId, unreadCount = 0 });
+        _events.BroadcastToUsers("chat:typing", new
+        {
+            roomId,
+            userId = actorId,
+            userName = outcome.UserName,
+            isTyping = request?.IsTyping ?? true
+        }, outcome.Recipients);
+
+        return Ok(new { ok = true });
+    }
+
+    [HttpPost("conversations/{roomId}/read")]
+    public async Task<IActionResult> MarkRead(string roomId)
+    {
+        var actorId = HttpContext.ResolveActorUserId();
+        var outcome = await _store.MutateAsync<(int Status, string? Error, List<string> Participants)>(db =>
+        {
+            var conv = db.Conversations.FirstOrDefault(c => c.Id == roomId);
+            if (conv is null)
+                return (StatusCodes.Status404NotFound, $"Conversation '{roomId}' not found.", new());
+
+            if (!conv.Participants.Contains(actorId))
+                return (StatusCodes.Status403Forbidden, "You are not a participant in this conversation.", new());
+
+            conv.UnreadByUser ??= new Dictionary<string, int>();
+            conv.UnreadByUser[actorId] = 0;
+            conv.UnreadCount = 0;
+
+            foreach (var msg in db.Messages.Where(m => m.ConversationId == roomId))
+            {
+                msg.ReadBy ??= new List<string>();
+                if (!msg.ReadBy.Contains(actorId, StringComparer.Ordinal))
+                    msg.ReadBy.Add(actorId);
+            }
+
+            return (StatusCodes.Status200OK, null, new List<string>(conv.Participants));
+        });
+
+        if (outcome.Status != StatusCodes.Status200OK)
+            return StatusCode(outcome.Status, new { message = outcome.Error });
+
+        _events.BroadcastToUsers("chat:read", new
+        {
+            roomId,
+            readerId = actorId,
+            readAt = DateTime.UtcNow.ToString("O")
+        }, outcome.Participants);
+
+        return Ok(new { roomId, unreadCount = 0, readAt = DateTime.UtcNow.ToString("O") });
     }
 }

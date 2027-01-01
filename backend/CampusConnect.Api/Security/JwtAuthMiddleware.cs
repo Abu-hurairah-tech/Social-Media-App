@@ -89,6 +89,12 @@ public static class HttpContextUserExtensions
     public static string GetCurrentUserId(this HttpContext context, string defaultId = "u1")
         => context.ResolveActorUserId(null, defaultId);
 
+    public static async Task<CampusConnect.Api.Models.UserEntity?> ResolveActorUserAsync(this HttpContext context, JsonDataStore store)
+    {
+        var actorId = context.ResolveActorUserId();
+        return await store.ReadAsync(db => db.Users.FirstOrDefault(u => u.Id == actorId));
+    }
+
     public static bool IsSpoofingAttempt(this HttpContext context, string? requestedUserId)
     {
         if (string.IsNullOrWhiteSpace(requestedUserId))

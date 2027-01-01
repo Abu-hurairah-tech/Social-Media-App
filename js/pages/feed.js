@@ -14,9 +14,12 @@ import { resolveUserAvatar } from '../utils/avatar.js';
 import { openModal as createModal, openModal } from '../components/modal.js';
 import { renderPostCard } from '../components/postCard.js';
 import { openOpportunitiesModal } from '../components/opportunitiesModal.js';
+import { apiClient } from '../services/apiClient.js';
 import { state } from '../store/state.js';
 
+const FEED_PAGE_SIZE = 5;
 let currentFilter = 'all';
+let visiblePostCount = FEED_PAGE_SIZE;
 let attachedMedia = null;
 const impressedAdIds = new Set();
 
@@ -206,9 +209,11 @@ export function renderFeed() {
 
   const activeAds = typeof state.getActiveAds === 'function' ? state.getActiveAds('feed') : state.getAdCampaigns();
   const inlineAd = activeAds && activeAds.length > 0 ? activeAds[0] : null;
+  const totalPosts = posts.length;
+  const pagePosts = posts.slice(0, visiblePostCount);
 
   // Render each post using renderPostCard with staggered entrance
-  posts.forEach((post, index) => {
+  pagePosts.forEach((post, index) => {
     const cardEl = renderPostCard(post);
     cardEl.style.setProperty('--stagger', String(Math.min(index, 8)));
     container.appendChild(cardEl);
@@ -242,6 +247,18 @@ export function renderFeed() {
       container.appendChild(adEl);
     }
   });
+
+  if (totalPosts > visiblePostCount) {
+    const remaining = totalPosts - visiblePostCount;
+    const moreWrap = document.createElement('div');
+    moreWrap.className = 'load-more-wrap';
+    moreWrap.innerHTML = `<button type="button" class="btn btn-outline btn-sm" id="btnLoadMorePosts">Load More Showcases (${remaining} remaining)</button>`;
+    container.appendChild(moreWrap);
+    moreWrap.querySelector('#btnLoadMorePosts')?.addEventListener('click', () => {
+      visiblePostCount += FEED_PAGE_SIZE;
+      renderFeed();
+    });
+  }
 }
 
 /**
@@ -329,6 +346,34 @@ function setupComposerListeners() {
     btnRemoveMedia.addEventListener('click', () => {
       attachedMedia = null;
       mediaPreviewContainer.classList.add('hidden');
+      const fileInput = document.getElementById('composerFileInput');
+      if (fileInput) fileInput.value = '';
+    });
+  }
+
+  // 2b. Real Image / PDF File Upload via POST /api/uploads
+  const btnUploadMedia = document.getElementById('btnUploadMedia');
+  const composerFileInput = document.getElementById('composerFileInput');
+  if (btnUploadMedia && composerFileInput && mediaPreviewContainer) {
+    btnUploadMedia.addEventListener('click', () => composerFileInput.click());
+    composerFileInput.addEventListener('change', async () => {
+      const file = composerFileInput.files && composerFileInput.files[0];
+      if (!file) return;
+      if (mediaLabel) mediaLabel.textContent = `Uploading ${file.name}...`;
+      mediaPreviewContainer.classList.remove('hidden');
+
+      const res = await apiClient.uploadFile(file, 'post');
+      if (res && res.ok && res.data && res.data.url) {
+        attachedMedia = res.data.url;
+        if (mediaLabel) {
+          const kb = Math.max(1, Math.round((res.data.sizeBytes || file.size) / 1024));
+          mediaLabel.textContent = `Uploaded: ${res.data.fileName || file.name} (${kb} KB)`;
+        }
+      } else {
+        attachedMedia = null;
+        if (mediaLabel) mediaLabel.textContent = (res && res.data && res.data.message) || 'Upload failed. Allowed: PNG, JPG, WebP, GIF, PDF (max 5 MB).';
+      }
+      composerFileInput.value = '';
     });
   }
 
@@ -394,6 +439,7 @@ function setupFilterTabsListeners() {
       e.preventDefault();
       const filter = tab.dataset.filter || 'all';
       currentFilter = filter;
+      visiblePostCount = FEED_PAGE_SIZE;
       updateFilterTabsUI(filter);
       renderFeed();
     });

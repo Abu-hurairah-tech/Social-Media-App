@@ -51,6 +51,13 @@ public sealed class SystemController : ControllerBase
             {
                 externalVolume = _store.IsExternalVolumeConfigured
             },
+            database = new
+            {
+                engine = "SQLite (EF Core 10)",
+                walMode = true,
+                sizeBytes = _store.GetDatabaseSizeBytes(),
+                migrations = _store.AppliedMigrations
+            },
             counts
         });
     }
@@ -84,17 +91,19 @@ public sealed class SystemController : ControllerBase
         var payload = new
         {
             name = "CampusConnect ASP.NET Core REST API",
-            version = "v3.0.0",
+            version = "v5.0.0",
             framework = $".NET {Environment.Version}",
-            auth = "HS256 Bearer JWT + Rotating Refresh Tokens + Server-Side Session Revocation + RFC 6238 TOTP 2FA",
+            database = "SQLite (EF Core 10, WAL Mode, Normalized Foreign Keys)",
+            auth = "HS256 Bearer JWT + RBAC + Rotating Refresh Tokens + RFC 6238 TOTP 2FA + Email Reset",
             security = new[]
             {
-                "RFC 6238 TOTP Two-Factor Authentication with 6 single-use recovery codes",
+                "RFC 6238 TOTP Two-Factor Authentication with local ISO/IEC 18004 QR SVG & 6 recovery codes",
+                "Role-Based Access Control (Student, Faculty, Admin) with moderation queue",
+                "Multipart file uploads verified by extension + magic bytes (PNG/JPG/WebP/GIF/PDF, 5 MB max)",
+                "Email verification codes & 15-minute SHA-256 password reset tokens",
                 "Refresh token rotation & immediate server-side JWT session revocation",
                 "5-attempt brute-force account lockout (423 Locked) & per-IP sliding-window rate limiting (429)",
-                "Security audit logging for sign-ins, lockouts, MFA events, password changes, and revocations",
-                "Content-Security-Policy, Permissions-Policy, X-Content-Type-Options, X-Frame-Options, and static asset allowlist",
-                "Thread-safe deep-cloned responses & 2 MB Kestrel payload cap"
+                "Security audit logging, Content-Security-Policy, Permissions-Policy & static allowlist"
             },
             endpoints
         };
@@ -203,7 +212,24 @@ public sealed class SystemController : ControllerBase
 
         new EndpointDoc("GET", "/api/orders?userId=", "Orders", "List order history for caller"),
         new EndpointDoc("GET", "/api/orders/{id}", "Orders", "Fetch single order receipt by order ID or TXN reference"),
-        new EndpointDoc("POST", "/api/orders", "Orders", "Complete checkout (prevents double-spend with 409 Conflict)")
+        new EndpointDoc("POST", "/api/orders", "Orders", "Complete checkout (prevents double-spend with 409 Conflict)"),
+
+        new EndpointDoc("GET", "/api/posts?page=&limit=", "Posts", "Paginated EF Core SQLite post feed query"),
+        new EndpointDoc("PUT", "/api/posts/{postId}/comments/{commentId}", "Posts", "Edit own comment & broadcast SSE comment:updated"),
+        new EndpointDoc("POST", "/api/chat/conversations/{roomId}/typing", "Chat", "Broadcast live SSE typing indicator to peer"),
+        new EndpointDoc("GET", "/api/events/status", "Realtime", "SSE connection telemetry and active client count"),
+        new EndpointDoc("GET", "/api/events/stream?userId=", "Realtime", "Server-Sent Events live stream with 20s heartbeat"),
+        new EndpointDoc("POST", "/api/uploads", "Uploads", "Multipart image/PDF upload with magic-byte validation (5 MB max)"),
+        new EndpointDoc("GET", "/api/uploads", "Uploads", "List uploaded files metadata"),
+        new EndpointDoc("POST", "/api/reports", "Moderation", "Submit post/comment report to moderation queue"),
+        new EndpointDoc("GET", "/api/admin/analytics", "Admin (RBAC)", "Platform KPIs, SSE streams & SQLite telemetry (Admin/Faculty)"),
+        new EndpointDoc("GET", "/api/admin/reports", "Admin (RBAC)", "List moderation reports (Admin/Faculty)"),
+        new EndpointDoc("POST", "/api/admin/reports/{id}/resolve", "Admin (RBAC)", "Dismiss or remove reported content (Admin/Faculty)"),
+        new EndpointDoc("PATCH", "/api/admin/users/{id}/role", "Admin (RBAC)", "Update user role & scholar verification (Admin only)"),
+        new EndpointDoc("POST", "/api/auth/verify-email/send", "Auth", "Generate/send 6-digit university email verification code"),
+        new EndpointDoc("POST", "/api/auth/verify-email/confirm", "Auth", "Verify university email code"),
+        new EndpointDoc("POST", "/api/auth/forgot-password", "Auth", "Issue 15-minute SHA-256 password reset token"),
+        new EndpointDoc("POST", "/api/auth/reset-password", "Auth", "Reset password using token & revoke old sessions")
     };
 
     private static string RenderDocsHtml(EndpointDoc[] endpoints)
@@ -232,7 +258,7 @@ public sealed class SystemController : ControllerBase
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CampusConnect API Explorer — v3.0.0</title>
+  <title>CampusConnect API Explorer — v5.0.0</title>
   <style>
     :root { color-scheme: light dark; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
     body { margin: 0; padding: 24px; background: #0f172a; color: #e2e8f0; }
@@ -261,8 +287,8 @@ public sealed class SystemController : ControllerBase
   <div class="wrap">
     <div class="header">
       <div>
-        <h1>CampusConnect ASP.NET Core REST API (v3.0.0)</h1>
-        <div class="sub">Running on .NET {{WebUtility.HtmlEncode(Environment.Version.ToString())}} &bull; HS256 JWT + TOTP 2FA + Refresh Rotation &bull; {{endpoints.Length}} Endpoints</div>
+        <h1>CampusConnect ASP.NET Core REST API (v5.0.0)</h1>
+        <div class="sub">Running on .NET {{WebUtility.HtmlEncode(Environment.Version.ToString())}} &bull; EF Core 10 SQLite (WAL) &bull; RBAC + Uploads + SSE + TOTP 2FA &bull; {{endpoints.Length}} Endpoints</div>
       </div>
       <div class="actions">
         <a class="btn alt" href="/api/docs?format=json">Raw JSON</a>

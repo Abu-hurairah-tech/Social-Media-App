@@ -9,7 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.WebHost.ConfigureKestrel(options =>
 {
-    options.Limits.MaxRequestBodySize = 2 * 1024 * 1024; // 2 MB cap
+    options.Limits.MaxRequestBodySize = 8 * 1024 * 1024; // 8 MB cap (supports 5 MB multipart uploads)
 });
 
 builder.Services.AddControllers()
@@ -50,6 +50,7 @@ builder.Services.AddSingleton<PasswordHasher>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton<JsonDataStore>();
 builder.Services.AddSingleton<RealtimeEventBus>();
+builder.Services.AddSingleton<EmailService>();
 
 var configuredUrls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
 var portEnv = Environment.GetEnvironmentVariable("PORT");
@@ -99,6 +100,20 @@ if (frontendRoot is not null)
     });
     app.Logger.LogInformation("Serving CampusConnect frontend static files from {FrontendRoot}", frontendRoot);
 }
+
+// Mount persistent /uploads directory for real user-uploaded images & PDFs
+var uploadsDir = Path.Combine(JsonDataStore.ResolveDataDirectory(app.Configuration, app.Environment), "uploads");
+Directory.CreateDirectory(uploadsDir);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsDir),
+    RequestPath = "/uploads",
+    OnPrepareResponse = ctx =>
+    {
+        ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        ctx.Context.Response.Headers["Cache-Control"] = "public, max-age=86400";
+    }
+});
 
 app.UseMiddleware<RateLimitingMiddleware>();
 app.UseMiddleware<JwtAuthMiddleware>();

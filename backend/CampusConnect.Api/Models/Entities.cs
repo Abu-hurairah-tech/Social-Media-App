@@ -16,6 +16,8 @@ public sealed class CampusDatabase
     public List<OpportunityEntity> Opportunities { get; set; } = new();
     public List<UserSessionEntity> Sessions { get; set; } = new();
     public List<SecurityAuditEntity> SecurityAuditLogs { get; set; } = new();
+    public List<ContentReportEntity> Reports { get; set; } = new();
+    public List<UploadedFileEntity> UploadedFiles { get; set; } = new();
     public string LastUpdated { get; set; } = DateTime.UtcNow.ToString("O");
 }
 
@@ -43,6 +45,17 @@ public sealed class UserEntity
     public List<string> SavedPostIds { get; set; } = new();
     public Dictionary<string, List<string>> SkillEndorsements { get; set; } = new();
     public bool OpenToOpportunities { get; set; } = true;
+
+    // RBAC & Scholar Verification
+    public string Role { get; set; } = "Student";
+    public bool IsVerifiedScholar { get; set; }
+
+    // Email verification & password reset (never exposed in UserDto except EmailVerified)
+    public bool EmailVerified { get; set; }
+    public string? EmailVerificationCodeHash { get; set; }
+    public string? EmailVerificationExpiresUtc { get; set; }
+    public string? PasswordResetTokenHash { get; set; }
+    public string? PasswordResetExpiresUtc { get; set; }
 
     // Enterprise security fields (never exposed in UserDto except TwoFactorEnabled)
     public bool TwoFactorEnabled { get; set; }
@@ -147,6 +160,7 @@ public sealed class CommentEntity
         ["like"] = new List<string>()
     };
     public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+    public string? UpdatedAt { get; set; }
 
     public CommentEntity Clone()
     {
@@ -172,7 +186,8 @@ public sealed class CommentEntity
             ParentCommentId = ParentCommentId,
             ParentId = ParentId,
             Reactions = clonedReactions,
-            CreatedAt = CreatedAt
+            CreatedAt = CreatedAt,
+            UpdatedAt = UpdatedAt
         };
     }
 }
@@ -237,6 +252,7 @@ public sealed class MessageEntity
     public string ConversationId { get; set; } = string.Empty;
     public string SenderId { get; set; } = string.Empty;
     public string Text { get; set; } = string.Empty;
+    public List<string> ReadBy { get; set; } = new();
     public string Timestamp { get; set; } = DateTime.UtcNow.ToString("O");
 
     public MessageEntity Clone() => new()
@@ -245,6 +261,7 @@ public sealed class MessageEntity
         ConversationId = ConversationId,
         SenderId = SenderId,
         Text = Text,
+        ReadBy = ReadBy is not null ? new List<string>(ReadBy) : new List<string>(),
         Timestamp = Timestamp
     };
 }
@@ -487,6 +504,66 @@ public sealed class OpportunityEntity
         PostedById = PostedById,
         PostedByName = PostedByName,
         ApplicantIds = ApplicantIds is not null ? new List<string>(ApplicantIds) : new List<string>(),
+        CreatedAt = CreatedAt
+    };
+}
+
+public sealed class ContentReportEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string TargetType { get; set; } = "post"; // "post" | "comment"
+    public string TargetId { get; set; } = string.Empty;
+    public string? PostId { get; set; }
+    public string TargetPreview { get; set; } = string.Empty;
+    public string ReporterId { get; set; } = string.Empty;
+    public string ReporterName { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
+    public string Status { get; set; } = "pending"; // "pending" | "resolved" | "dismissed"
+    public string? ResolvedById { get; set; }
+    public string? ResolutionNote { get; set; }
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+    public string? ResolvedAt { get; set; }
+
+    public ContentReportEntity Clone() => new()
+    {
+        Id = Id,
+        TargetType = TargetType,
+        TargetId = TargetId,
+        PostId = PostId,
+        TargetPreview = TargetPreview,
+        ReporterId = ReporterId,
+        ReporterName = ReporterName,
+        Reason = Reason,
+        Status = Status,
+        ResolvedById = ResolvedById,
+        ResolutionNote = ResolutionNote,
+        CreatedAt = CreatedAt,
+        ResolvedAt = ResolvedAt
+    };
+}
+
+public sealed class UploadedFileEntity
+{
+    public string Id { get; set; } = string.Empty;
+    public string OriginalFileName { get; set; } = string.Empty;
+    public string StoredFileName { get; set; } = string.Empty;
+    public string ContentType { get; set; } = string.Empty;
+    public long SizeBytes { get; set; }
+    public string UploaderId { get; set; } = string.Empty;
+    public string Category { get; set; } = "post";
+    public string Url { get; set; } = string.Empty;
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+
+    public UploadedFileEntity Clone() => new()
+    {
+        Id = Id,
+        OriginalFileName = OriginalFileName,
+        StoredFileName = StoredFileName,
+        ContentType = ContentType,
+        SizeBytes = SizeBytes,
+        UploaderId = UploaderId,
+        Category = Category,
+        Url = Url,
         CreatedAt = CreatedAt
     };
 }
