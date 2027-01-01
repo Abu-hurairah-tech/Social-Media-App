@@ -22,4 +22,12 @@ backend/CampusConnect.Api/App_Data/
 *.tmp
 
 # Teamwork and agent metadata
-.agents/
+.agents/
+
+# Node / runtime uploads / SQLite local DB
+node_modules/
+App_Data/
+uploads/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

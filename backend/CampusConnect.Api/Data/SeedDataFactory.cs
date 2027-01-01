@@ -46,6 +46,9 @@ public static class SeedDataFactory
                     Courses = new() { "CS501", "WT301", "PH510", "SEC550" }, Friends = new() { "u2", "u3", "u4" },
                     SavedPostIds = new() { "p2", "p5" },
                     OpenToOpportunities = true,
+                    Role = "Admin",
+                    IsVerifiedScholar = true,
+                    EmailVerified = true,
                     SkillEndorsements = new()
                     {
                         ["Distributed Systems"] = new() { "u2", "u3", "u5" },
@@ -65,6 +68,9 @@ public static class SeedDataFactory
                     Skills = new() { "PyTorch", "Python", "Computer Vision", "TensorRT", "CUDA", "LaTeX" },
                     Courses = new() { "AI602", "DS520", "MATH502" }, Friends = new() { "u1", "u3", "u5" },
                     OpenToOpportunities = true,
+                    Role = "Faculty",
+                    IsVerifiedScholar = true,
+                    EmailVerified = true,
                     SkillEndorsements = new()
                     {
                         ["PyTorch"] = new() { "u1", "u4" },
@@ -84,6 +90,9 @@ public static class SeedDataFactory
                     Skills = new() { "JavaScript", "HTML5", "CSS3", "Node.js", "ROS 2", "C#" },
                     Courses = new() { "WT301", "ROB401", "CS201" }, Friends = new() { "u1", "u2", "u4" },
                     OpenToOpportunities = true,
+                    Role = "Student",
+                    IsVerifiedScholar = false,
+                    EmailVerified = true,
                     SkillEndorsements = new()
                     {
                         ["JavaScript"] = new() { "u1", "u2" },
@@ -103,6 +112,9 @@ public static class SeedDataFactory
                     Skills = new() { "Python", "R", "Nextflow", "BLAST", "Statistical Genetics", "Linux" },
                     Courses = new() { "BIO420", "STAT401", "CS302" }, Friends = new() { "u1", "u3", "u5" },
                     OpenToOpportunities = true,
+                    Role = "Student",
+                    IsVerifiedScholar = false,
+                    EmailVerified = true,
                     SkillEndorsements = new()
                     {
                         ["Nextflow"] = new() { "u2", "u5" },
@@ -121,6 +133,9 @@ public static class SeedDataFactory
                     Skills = new() { "Rust", "Network Protocols", "Formal Verification", "Wireshark", "Reverse Engineering" },
                     Courses = new() { "SEC550", "CS501", "NET410" }, Friends = new() { "u2", "u4" },
                     OpenToOpportunities = true,
+                    Role = "Student",
+                    IsVerifiedScholar = true,
+                    EmailVerified = true,
                     SkillEndorsements = new()
                     {
                         ["Formal Verification"] = new() { "u1", "u2" },
@@ -222,13 +237,13 @@ public static class SeedDataFactory
             },
             Messages = new List<MessageEntity>
             {
-                new() { Id = "m1", ConversationId = "room1", SenderId = "u2", Text = "Hey Harry! Did you check out the 3D U-Net post?", Timestamp = "2026-11-04T16:00:00Z" },
-                new() { Id = "m2", ConversationId = "room1", SenderId = "u1", Text = "Yes, incredible work Elena! 0.912 Dice score is state of the art.", Timestamp = "2026-11-04T16:05:00Z" },
-                new() { Id = "m3", ConversationId = "room1", SenderId = "u2", Text = "I uploaded the revised TensorRT inference benchmark charts.", Timestamp = "2026-11-04T16:20:00Z" },
-                new() { Id = "m4", ConversationId = "room2", SenderId = "u3", Text = "Hey Harry, how does the responsive grid handle smaller screens?", Timestamp = "2026-11-04T15:30:00Z" },
-                new() { Id = "m5", ConversationId = "room2", SenderId = "u1", Text = "It collapses the right sidebar at 1024px and uses the off-canvas drawer on mobile (<768px).", Timestamp = "2026-11-04T15:40:00Z" },
-                new() { Id = "m6", ConversationId = "room2", SenderId = "u3", Text = "Check out the mobile drawer animation on Safari!", Timestamp = "2026-11-04T15:45:00Z" },
-                new() { Id = "m7", ConversationId = "room3", SenderId = "u4", Text = "Do you have the link to the bioinformatics cluster queue?", Timestamp = "2026-11-04T13:10:00Z" }
+                new() { Id = "m1", ConversationId = "room1", SenderId = "u2", Text = "Hey Harry! Did you check out the 3D U-Net post?", ReadBy = new() { "u2", "u1" }, Timestamp = "2026-11-04T16:00:00Z" },
+                new() { Id = "m2", ConversationId = "room1", SenderId = "u1", Text = "Yes, incredible work Elena! 0.912 Dice score is state of the art.", ReadBy = new() { "u1", "u2" }, Timestamp = "2026-11-04T16:05:00Z" },
+                new() { Id = "m3", ConversationId = "room1", SenderId = "u2", Text = "I uploaded the revised TensorRT inference benchmark charts.", ReadBy = new() { "u2" }, Timestamp = "2026-11-04T16:20:00Z" },
+                new() { Id = "m4", ConversationId = "room2", SenderId = "u3", Text = "Hey Harry, how does the responsive grid handle smaller screens?", ReadBy = new() { "u3", "u1" }, Timestamp = "2026-11-04T15:30:00Z" },
+                new() { Id = "m5", ConversationId = "room2", SenderId = "u1", Text = "It collapses the right sidebar at 1024px and uses the off-canvas drawer on mobile (<768px).", ReadBy = new() { "u1", "u3" }, Timestamp = "2026-11-04T15:40:00Z" },
+                new() { Id = "m6", ConversationId = "room2", SenderId = "u3", Text = "Check out the mobile drawer animation on Safari!", ReadBy = new() { "u3", "u1" }, Timestamp = "2026-11-04T15:45:00Z" },
+                new() { Id = "m7", ConversationId = "room3", SenderId = "u4", Text = "Do you have the link to the bioinformatics cluster queue?", ReadBy = new() { "u4", "u1" }, Timestamp = "2026-11-04T13:10:00Z" }
             },
             Groups = new List<GroupEntity>
             {
@@ -331,6 +346,8 @@ public static class SeedDataFactory
             },
             Sessions = new List<UserSessionEntity>(),
             SecurityAuditLogs = new List<SecurityAuditEntity>(),
+            Reports = new List<ContentReportEntity>(),
+            UploadedFiles = new List<UploadedFileEntity>(),
             LastUpdated = DateTime.UtcNow.ToString("O")
         };
     }

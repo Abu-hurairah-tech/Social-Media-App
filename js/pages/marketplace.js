@@ -1,4 +1,5 @@
 import { state } from '../store/state.js';
+import { apiClient } from '../services/apiClient.js';
 import { initTheme, renderNavbar } from '../components/navbar.js';
 import { renderSidebar, renderMobileBottomNav } from '../components/sidebar.js';
 import { openModal } from '../components/modal.js';
@@ -242,6 +243,11 @@ function openCreateListingModal() {
       <textarea id="listingDescription" class="form-control" rows="3" placeholder="Include highlights, edition details, or pickup location on campus..."></textarea>
     </div>
 
+    <div class="form-group">
+      <label class="form-label" for="listingImageFile">Product Photo or PDF Sample (optional, max 5 MB)</label>
+      <input type="file" id="listingImageFile" class="form-control form-control-sm" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf" />
+    </div>
+
     <p id="listingError" class="font-xs text-danger hidden" role="alert"></p>
   `;
 
@@ -257,7 +263,7 @@ function openCreateListingModal() {
       {
         label: 'Publish Listing',
         className: 'btn btn-primary',
-        onClick: (m) => {
+        onClick: async (m) => {
           const title = form.querySelector('#listingTitle').value.trim();
           const category = form.querySelector('#listingCategory').value;
           const price = parseFloat(form.querySelector('#listingPrice').value);
@@ -265,6 +271,7 @@ function openCreateListingModal() {
           const condition = form.querySelector('#listingCondition').value;
           const description = form.querySelector('#listingDescription').value.trim();
           const err = form.querySelector('#listingError');
+          const fileInput = form.querySelector('#listingImageFile');
 
           if (!title) {
             err.textContent = 'Please provide an item title.';
@@ -277,6 +284,19 @@ function openCreateListingModal() {
             return;
           }
 
+          let imageUrl = category === 'Hardware' ? 'assets/images/project-2.svg' : 'assets/images/project-1.svg';
+          const selectedFile = fileInput && fileInput.files ? fileInput.files[0] : null;
+          if (selectedFile) {
+            const up = await apiClient.uploadFile(selectedFile, 'marketplace');
+            if (up && up.ok && up.data && up.data.url) {
+              imageUrl = up.data.url;
+            } else {
+              err.textContent = (up && up.data && up.data.message) || 'Image upload failed.';
+              err.classList.remove('hidden');
+              return;
+            }
+          }
+
           state.createMarketplaceItem({
             title,
             category,
@@ -284,7 +304,7 @@ function openCreateListingModal() {
             courseCode,
             condition,
             description,
-            image: category === 'Hardware' ? 'assets/images/project-2.svg' : 'assets/images/project-1.svg'
+            image: imageUrl
           });
           m.close();
           renderMarketplaceGrid();

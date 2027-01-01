@@ -6,6 +6,7 @@
 import { state } from '../store/state.js';
 import { apiClient } from '../services/apiClient.js';
 import { openSecurityCenterModal } from './securityModal.js';
+import { openAdminConsoleModal } from './adminModal.js';
 import { openOpportunitiesModal } from './opportunitiesModal.js';
 import { openCommandPalette, bindCommandPaletteShortcut } from './commandPalette.js';
 import { resolveUserAvatar } from '../utils/avatar.js';
@@ -323,6 +324,9 @@ export function renderNavbar(mountElement, options = {}) {
               <div class="dropdown-divider"></div>
               <a href="${base}pages/profile.html" class="dropdown-item" role="menuitem"><span>Scholar Profile</span></a>
               <button type="button" class="dropdown-item" id="menuSecurityBtn" role="menuitem"><span>Security &amp; 2FA Center</span></button>
+              ${currentUser && (currentUser.role === 'Admin' || currentUser.role === 'Faculty')
+                ? `<button type="button" class="dropdown-item" id="menuAdminBtn" role="menuitem"><span>Admin &amp; Moderation</span></button>`
+                : ''}
               <button type="button" class="dropdown-item" id="menuOpportunitiesBtn" role="menuitem"><span>Opportunities Board</span></button>
               <a href="${base}index.html?filter=saved" class="dropdown-item" role="menuitem"><span>Saved Artifacts</span></a>
               <a href="${base}pages/ads-manager.html" class="dropdown-item" role="menuitem"><span>Campaigns</span></a>
@@ -546,6 +550,10 @@ function attachNavbarListeners(mountElement, base) {
   mountElement.querySelector('#menuSecurityBtn')?.addEventListener('click', () => {
     dropdownParent?.classList.remove('open');
     openSecurityCenterModal('mfa');
+  });
+  mountElement.querySelector('#menuAdminBtn')?.addEventListener('click', () => {
+    dropdownParent?.classList.remove('open');
+    openAdminConsoleModal('analytics');
   });
   mountElement.querySelector('#menuOpportunitiesBtn')?.addEventListener('click', () => {
     dropdownParent?.classList.remove('open');

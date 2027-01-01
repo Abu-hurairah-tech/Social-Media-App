@@ -23,6 +23,9 @@ public sealed class UserDto
     public List<string> SavedPostIds { get; set; } = new();
     public Dictionary<string, List<string>> SkillEndorsements { get; set; } = new();
     public bool OpenToOpportunities { get; set; }
+    public string Role { get; set; } = "Student";
+    public bool IsVerifiedScholar { get; set; }
+    public bool EmailVerified { get; set; }
     public bool TwoFactorEnabled { get; set; }
     public string CreatedAt { get; set; } = string.Empty;
 
@@ -60,6 +63,9 @@ public sealed class UserDto
             SavedPostIds = u.SavedPostIds is not null ? new List<string>(u.SavedPostIds) : new List<string>(),
             SkillEndorsements = endorsements,
             OpenToOpportunities = u.OpenToOpportunities,
+            Role = string.IsNullOrWhiteSpace(u.Role) ? "Student" : u.Role,
+            IsVerifiedScholar = u.IsVerifiedScholar,
+            EmailVerified = u.EmailVerified,
             TwoFactorEnabled = u.TwoFactorEnabled,
             CreatedAt = u.CreatedAt
         };
@@ -379,4 +385,51 @@ public sealed class BootstrapResponse
     public List<NotificationEntity> Notifications { get; set; } = new();
     public List<OpportunityEntity> Opportunities { get; set; } = new();
     public string LastUpdated { get; set; } = string.Empty;
+}
+
+public sealed class UpdateCommentRequest
+{
+    public string? Text { get; set; }
+}
+
+public sealed class ChatTypingRequest
+{
+    public bool? IsTyping { get; set; }
+}
+
+public sealed class CreateReportRequest
+{
+    public string? TargetType { get; set; }
+    public string? TargetId { get; set; }
+    public string? PostId { get; set; }
+    public string? Reason { get; set; }
+}
+
+public sealed class ResolveReportRequest
+{
+    public string? Action { get; set; } // "dismiss" | "remove_content"
+    public string? Note { get; set; }
+}
+
+public sealed class UpdateUserRoleRequest
+{
+    public string? Role { get; set; }
+    public bool? IsVerifiedScholar { get; set; }
+}
+
+public sealed class VerifyEmailConfirmRequest
+{
+    public string? Code { get; set; }
+}
+
+public sealed class ForgotPasswordRequest
+{
+    public string? Email { get; set; }
+}
+
+public sealed class ResetPasswordRequest
+{
+    public string? Email { get; set; }
+    public string? Token { get; set; }
+    public string? NewPassword { get; set; }
 }
