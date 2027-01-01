@@ -7,6 +7,8 @@
  */
 
 import { state, store } from '../store/state.js';
+import { apiClient } from '../services/apiClient.js';
+import { openModal } from '../components/modal.js';
 
 // ============================================================================
 // Constants & Configuration
@@ -536,11 +538,11 @@ export function initAuthPage() {
     dom.authAlertClose.addEventListener('click', hideAlert);
   }
 
-  // Forgot password placeholder
+  // Interactive Forgot Password / Time-Limited Token Reset Modal
   if (dom.linkForgotPassword) {
     dom.linkForgotPassword.addEventListener('click', (e) => {
       e.preventDefault();
-      showAlert('info', 'Institutional password resets are coordinated with Campus IT Services (cs-support@univ.edu). Use demo logins for evaluation.');
+      openForgotPasswordModal();
     });
   }
 
@@ -588,4 +590,82 @@ if (typeof document !== 'undefined') {
   } else {
     initAuthPage();
   }
+}
+
+function openForgotPasswordModal() {
+  const wrap = document.createElement('div');
+  const prefill = dom && dom.loginIdentifier ? dom.loginIdentifier.value.trim() : '';
+  wrap.innerHTML = `
+    <p class="font-xs text-secondary mb-3">Request a 15-minute SHA-256 hashed reset token sent to your university email. (When SMTP isn't configured, a demo preview code is displayed.)</p>
+    <div class="form-group mb-2">
+      <label class="form-label font-xs" for="fpEmailInput">University Email</label>
+      <div class="flex gap-2">
+        <input type="email" id="fpEmailInput" class="form-control form-control-sm" value="${prefill.replace(/"/g, '&quot;')}" placeholder="harry@univ.edu" required />
+        <button type="button" class="btn btn-outline btn-sm" id="fpSendTokenBtn">Send Code</button>
+      </div>
+    </div>
+    <div id="fpFeedback" class="font-xs mb-2 hidden"></div>
+    <div id="fpStep2" class="hidden">
+      <div class="form-group mb-2">
+        <label class="form-label font-xs" for="fpTokenInput">6-Character Reset Token</label>
+        <input type="text" id="fpTokenInput" class="form-control form-control-sm font-mono" maxlength="8" placeholder="ABC234" />
+      </div>
+      <div class="form-group mb-2">
+        <label class="form-label font-xs" for="fpNewPwdInput">New Password (min 6 chars)</label>
+        <input type="password" id="fpNewPwdInput" class="form-control form-control-sm" minlength="6" placeholder="New secure password" />
+      </div>
+      <button type="button" class="btn btn-primary btn-sm btn-block mt-2" id="fpConfirmResetBtn">Reset Password</button>
+    </div>
+  `;
+
+  const modal = openModal({
+    title: 'Reset Password',
+    content: wrap,
+    size: 'sm',
+    footerButtons: [{ label: 'Close', className: 'btn btn-ghost btn-sm', onClick: (m) => m.close() }]
+  });
+
+  const fb = wrap.querySelector('#fpFeedback');
+  const setFb = (ok, msg) => {
+    if (!fb) return;
+    fb.className = `font-xs mb-2 ${ok ? 'text-success' : 'text-danger'}`;
+    fb.textContent = msg;
+    fb.classList.remove('hidden');
+  };
+
+  wrap.querySelector('#fpSendTokenBtn')?.addEventListener('click', async () => {
+    const email = wrap.querySelector('#fpEmailInput')?.value.trim();
+    if (!email) { setFb(false, 'Enter your university email first.'); return; }
+    const res = await apiClient.forgotPassword(email);
+    if (res && res.ok) {
+      wrap.querySelector('#fpStep2')?.classList.remove('hidden');
+      const preview = res.data.resetTokenPreview ? ` Demo token: ${res.data.resetTokenPreview}` : '';
+      setFb(true, `${res.data.message || 'Reset token sent.'}${preview}`);
+      if (res.data.resetTokenPreview) {
+        const ti = wrap.querySelector('#fpTokenInput');
+        if (ti) ti.value = res.data.resetTokenPreview;
+      }
+    } else {
+      setFb(false, (res && res.data && res.data.message) || 'Live server required for password resets.');
+    }
+  });
+
+  wrap.querySelector('#fpConfirmResetBtn')?.addEventListener('click', async () => {
+    const email = wrap.querySelector('#fpEmailInput')?.value.trim();
+    const token = wrap.querySelector('#fpTokenInput')?.value.trim();
+    const newPassword = wrap.querySelector('#fpNewPwdInput')?.value || '';
+    if (!email || !token || newPassword.length < 6) {
+      setFb(false, 'Provide email, reset token, and a password of at least 6 characters.');
+      return;
+    }
+    const res = await apiClient.resetPassword({ email, token, newPassword });
+    if (res && res.ok) {
+      setFb(true, res.data.message || 'Password updated!');
+      if (dom && dom.loginIdentifier) dom.loginIdentifier.value = email;
+      showToast('Password reset successful — sign in with your new password.');
+      setTimeout(() => modal.close(), 900);
+    } else {
+      setFb(false, (res && res.data && res.data.message) || 'Invalid or expired reset token.');
+    }
+  });
 }

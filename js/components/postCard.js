@@ -9,9 +9,11 @@
  */
 
 import { state } from '../store/state.js';
+import { apiClient } from '../services/apiClient.js';
 import { openModal } from './modal.js';
 import { getBasePath } from './navbar.js';
 import { resolveUserAvatar } from '../utils/avatar.js';
+import { renderSafeMarkdown } from '../utils/markdown.js';
 
 export const createModal = openModal;
 
@@ -312,13 +314,19 @@ function highlightCodeSnippet(rawCode) {
        </div>`
     : '';
 
-  // Media preview rendering (avoid lazy loading local SVG illustrations)
+  // Media preview rendering (supports uploaded images AND PDFs!)
   const mediaSrc = resolvePath(post.media || post.mediaUrl || '', base);
+  const isPdf = Boolean(mediaSrc && /\.pdf(\?|$)/i.test(mediaSrc));
   const loadingAttr = mediaSrc && mediaSrc.toLowerCase().endsWith('.svg') ? '' : ' loading="lazy"';
   const mediaHtml = mediaSrc
-    ? `<div class="post-media-container">
-        <img src="${escapeHtml(mediaSrc)}" alt="Showcase coursework artifact" class="post-media-image"${loadingAttr} />
-       </div>`
+    ? (isPdf
+        ? `<a href="${escapeHtml(mediaSrc)}" target="_blank" rel="noopener noreferrer" class="post-pdf-card">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+            <span class="post-pdf-meta"><strong>Coursework PDF Artifact</strong><span class="font-mono font-xs text-muted">Open document in new tab &nearr;</span></span>
+           </a>`
+        : `<div class="post-media-container">
+            <img src="${escapeHtml(mediaSrc)}" alt="Showcase coursework artifact" class="post-media-image"${loadingAttr} />
+           </div>`)
     : '';
 
   // Shared / quoted original post embed rendering
@@ -360,6 +368,8 @@ function highlightCodeSnippet(rawCode) {
         <div class="post-author-details">
           <div class="post-author-name-row">
             <a href="${escapeHtml(base)}pages/profile.html?userId=${escapeHtml(author.id)}" class="post-author-name">${escapeHtml(author.name)}</a>
+            ${author.isVerifiedScholar ? `<span class="verified-scholar-badge" title="Verified Scholar" aria-label="Verified Scholar"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 2.4 3.4-.5.5 3.4L20.7 9.7 19.3 12l1.4 2.3-2.4 2.4-.5 3.4-3.4-.5L12 22l-2.4-2.4-3.4.5-.5-3.4L3.3 14.3 4.7 12 3.3 9.7l2.4-2.4.5-3.4 3.4.5L12 2zm-1 14l6-6-1.4-1.4L11 13.2 8.4 10.6 7 12l4 4z"/></svg></span>` : ''}
+            ${author.role === 'Faculty' || author.role === 'Admin' ? `<span class="badge role-pill role-pill--${escapeHtml(author.role.toLowerCase())} badge-xs">${escapeHtml(author.role)}</span>` : ''}
             <span class="badge badge-secondary badge-xs">${escapeHtml(author.major || 'Computing')} &bull; ${escapeHtml(author.semester || 'Fall 2026')}</span>
           </div>
           <div class="post-meta-badges">
@@ -383,7 +393,7 @@ function highlightCodeSnippet(rawCode) {
     <!-- Post Body: Title, Content Text, Code Snippets, Media Attachments, Tags -->
     <div class="post-body">
       ${post.title ? `<h3 class="post-title">${escapeHtml(post.title)}</h3>` : ''}
-      <p class="post-text">${escapeHtml(post.content)}</p>
+      <div class="post-text markdown-body">${renderSafeMarkdown(post.content)}</div>
       ${codeSnippetHtml}
       ${mediaHtml}
       ${sharedEmbedHtml}
@@ -542,6 +552,7 @@ function attachPostCardListeners(card, post, base = '') {
         <button type="button" class="btn btn-secondary btn-block" id="btnOptionCopyLink">
           Copy Direct Showcase Link
         </button>
+        ${!isOwner ? `<button type="button" class="btn btn-outline btn-block text-danger" id="btnOptionReportPost">Report Showcase</button>` : ''}
         ${isOwner ? `<button type="button" class="btn btn-danger btn-block" id="btnOptionDeletePost">Delete Post</button>` : ''}
         <p class="font-xs text-success text-center hidden mt-1" id="optionCopyFeedback">Link copied to clipboard!</p>
       `;
@@ -563,6 +574,14 @@ function attachPostCardListeners(card, post, base = '') {
             navigator.clipboard.writeText(postUrl).catch(() => {});
           }
           if (copyFb) copyFb.classList.remove('hidden');
+        });
+      }
+
+      const reportOptBtn = body.querySelector('#btnOptionReportPost');
+      if (reportOptBtn) {
+        reportOptBtn.addEventListener('click', () => {
+          modal.close();
+          openReportModal('post', post.id, post.id);
         });
       }
 
@@ -636,8 +655,59 @@ function attachPostCardListeners(card, post, base = '') {
     ensureGlobalPopoverListener();
   }
 
+  function openReportModal(targetType, targetId, postId) {
+    const form = document.createElement('form');
+    form.innerHTML = `
+      <div class="form-group">
+        <label class="form-label font-xs" for="reportReasonInput">Reason for reporting this ${escapeHtml(targetType)}</label>
+        <textarea id="reportReasonInput" class="form-control form-control-sm" rows="3" placeholder="e.g., Plagiarism, spam, off-topic, or academic integrity violation..." required></textarea>
+      </div>
+      <div id="reportFeedback" class="font-xs hidden mt-2"></div>
+    `;
+    const m = createModal({
+      title: `Report ${targetType === 'comment' ? 'Comment' : 'Coursework Showcase'}`,
+      content: form,
+      size: 'sm',
+      footerButtons: [
+        { label: 'Cancel', className: 'btn btn-ghost btn-sm', onClick: (dlg) => dlg.close() },
+        {
+          label: 'Submit Report',
+          className: 'btn btn-danger btn-sm',
+          onClick: async (dlg) => {
+            const reason = form.querySelector('#reportReasonInput')?.value.trim();
+            const fb = form.querySelector('#reportFeedback');
+            if (!reason) return;
+            const res = await apiClient.createReport({ targetType, targetId, postId, reason });
+            if (fb) {
+              fb.classList.remove('hidden');
+              if (res && res.ok) {
+                fb.className = 'font-xs text-success mt-2';
+                fb.textContent = 'Report submitted to the Faculty/Admin moderation queue.';
+                setTimeout(() => dlg.close(), 900);
+              } else {
+                fb.className = 'font-xs text-danger mt-2';
+                fb.textContent = (res && res.data && res.data.message) || 'Could not submit report right now.';
+              }
+            }
+          }
+        }
+      ]
+    });
+    return m;
+  }
+
   // 2. Threaded Nested Comments Rendering & Handlers
   function renderCommentItem(c, isReply = false) {
+    const currentUser = state.getCurrentUser();
+    const currentUserId = currentUser ? currentUser.id : 'u1';
+    const isCommentOwner = c.authorId === currentUserId;
+    const isPostOwner = post.authorId === currentUserId;
+    const isMod = currentUser && (currentUser.role === 'Admin' || currentUser.role === 'Faculty');
+    const canDelete = isCommentOwner || isPostOwner || isMod;
+
+    const likesArr = c.reactions && Array.isArray(c.reactions.like) ? c.reactions.like : [];
+    const likedByMe = likesArr.includes(currentUserId);
+
     const commentAuthor = state.getUserById(c.authorId) || {
       name: 'Peer Scholar',
       avatar: 'assets/images/avatar-2.svg',
@@ -658,10 +728,22 @@ function attachPostCardListeners(card, post, base = '') {
               <span class="comment-author-name">${escapeHtml(commentAuthor.name)}</span>
               ${commentAuthor.major ? `<span class="comment-author-meta text-muted font-xs">&bull; ${escapeHtml(commentAuthor.major)}</span>` : ''}
             </div>
-            <time class="comment-time" datetime="${escapeHtml(c.createdAt || '')}">${cTime}</time>
+            <time class="comment-time" datetime="${escapeHtml(c.createdAt || '')}">${cTime}${c.updatedAt ? ' &middot; <em>edited</em>' : ''}</time>
           </div>
-          <p class="comment-text">${escapeHtml(c.text)}</p>
+          <p class="comment-text" id="commentText-${c.id}">${escapeHtml(c.text)}</p>
+          <div class="comment-edit-composer hidden" id="editComposer-${c.id}">
+            <form class="edit-comment-form" data-comment-id="${c.id}">
+              <input type="text" class="comment-input edit-comment-input" value="${escapeHtml(c.text)}" required />
+              <div class="reply-composer-actions">
+                <button type="button" class="btn btn-ghost btn-xs btn-edit-cancel" data-comment-id="${c.id}">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-xs">Save</button>
+              </div>
+            </form>
+          </div>
           <div class="comment-actions">
+            <button type="button" class="btn-comment-action btn-comment-like ${likedByMe ? 'active' : ''}" data-comment-id="${c.id}" aria-label="Like comment">
+              <span>${likedByMe ? 'Liked' : 'Like'}${likesArr.length > 0 ? ` (${likesArr.length})` : ''}</span>
+            </button>
             <button type="button" class="btn-comment-reply" data-comment-id="${c.id}" aria-label="Reply to comment by ${escapeHtml(commentAuthor.name)}">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="9 17 4 12 9 7"></polyline>
@@ -669,6 +751,9 @@ function attachPostCardListeners(card, post, base = '') {
               </svg>
               <span>Reply</span>
             </button>
+            ${isCommentOwner ? `<button type="button" class="btn-comment-action btn-comment-edit" data-comment-id="${c.id}" aria-label="Edit comment">Edit</button>` : ''}
+            ${canDelete ? `<button type="button" class="btn-comment-action btn-comment-delete text-danger" data-comment-id="${c.id}" aria-label="Delete comment">Delete</button>` : ''}
+            ${!isCommentOwner ? `<button type="button" class="btn-comment-action btn-comment-report" data-comment-id="${c.id}" aria-label="Report comment">Report</button>` : ''}
           </div>
           <!-- Inline Reply Composer Targeting parentCommentId: comment.id -->
           <div class="comment-reply-composer hidden" id="replyComposer-${c.id}">
@@ -773,6 +858,77 @@ function attachPostCardListeners(card, post, base = '') {
         } catch (err) {
           console.error('Nested reply submission error:', err);
         }
+      });
+    });
+
+    // Like comment handler
+    commentsList.querySelectorAll('.btn-comment-like').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cid = btn.dataset.commentId;
+        if (typeof state.toggleCommentReaction === 'function') {
+          state.toggleCommentReaction(post.id, cid);
+          renderComments();
+        }
+      });
+    });
+
+    // Edit comment toggle & save handlers
+    commentsList.querySelectorAll('.btn-comment-edit').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cid = btn.dataset.commentId;
+        const textEl = commentsList.querySelector(`#commentText-${cid}`);
+        const editBox = commentsList.querySelector(`#editComposer-${cid}`);
+        if (textEl) textEl.classList.add('hidden');
+        if (editBox) {
+          editBox.classList.remove('hidden');
+          editBox.querySelector('.edit-comment-input')?.focus();
+        }
+      });
+    });
+
+    commentsList.querySelectorAll('.btn-edit-cancel').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cid = btn.dataset.commentId;
+        commentsList.querySelector(`#commentText-${cid}`)?.classList.remove('hidden');
+        commentsList.querySelector(`#editComposer-${cid}`)?.classList.add('hidden');
+      });
+    });
+
+    commentsList.querySelectorAll('.edit-comment-form').forEach((form) => {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const cid = form.dataset.commentId;
+        const input = form.querySelector('.edit-comment-input');
+        const nextText = input ? input.value.trim() : '';
+        if (!nextText) return;
+        if (typeof state.editComment === 'function') {
+          state.editComment(post.id, cid, nextText);
+          renderComments();
+        }
+      });
+    });
+
+    // Delete comment handler
+    commentsList.querySelectorAll('.btn-comment-delete').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cid = btn.dataset.commentId;
+        if (typeof state.deleteComment === 'function') {
+          state.deleteComment(post.id, cid);
+          renderComments();
+          const updatedPost = state.getPostById(post.id);
+          const countSpan = card.querySelector(`#counter-comments-${post.id}`);
+          if (countSpan && updatedPost) {
+            countSpan.textContent = `${updatedPost.commentsCount || 0} comments`;
+          }
+        }
+      });
+    });
+
+    // Report comment handler
+    commentsList.querySelectorAll('.btn-comment-report').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cid = btn.dataset.commentId;
+        openReportModal('comment', cid, post.id);
       });
     });
   };

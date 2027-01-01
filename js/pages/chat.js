@@ -6,10 +6,13 @@
 import { renderNavbar, initTheme } from '../components/navbar.js';
 import { renderSidebar, renderMobileBottomNav } from '../components/sidebar.js';
 import { escapeHtml, formatRelativeTime, getAuthorInitials } from '../components/postCard.js';
+import { apiClient } from '../services/apiClient.js';
 import { state } from '../store/state.js';
 
 let activeRoomId = null;
 let searchFilter = '';
+let typingHideTimer = null;
+let lastTypingSentAt = 0;
 
 document.addEventListener('DOMContentLoaded', () => {
   initChatPage();
@@ -59,8 +62,34 @@ export function initChatPage() {
   setupChatListeners();
   renderChatUI();
 
-  state.subscribe('messages:sent', () => renderChatUI());
+  state.subscribe('messages:sent', (msg) => {
+    if (msg && msg.conversationId === activeRoomId && msg.senderId !== (state.getCurrentUser()?.id || 'u1')) {
+      const typingEl = document.getElementById('chatTypingIndicator');
+      if (typingEl) typingEl.classList.add('hidden');
+      state.markConversationRead(activeRoomId);
+      if (state.backendConnected) apiClient.markChatRead(activeRoomId);
+    }
+    renderChatUI();
+  });
   state.subscribe('conversations:updated', () => renderConversationsList());
+  state.subscribe('chat:read', (payload) => {
+    if (payload && payload.roomId === activeRoomId) renderActiveThread();
+  });
+  state.subscribe('chat:typing', (payload) => {
+    if (!payload || payload.roomId !== activeRoomId) return;
+    if (payload.userId === (state.getCurrentUser()?.id || 'u1')) return;
+    const typingEl = document.getElementById('chatTypingIndicator');
+    const typingLabel = document.getElementById('typingPeerLabel');
+    if (!typingEl || !typingLabel) return;
+    if (payload.isTyping) {
+      typingLabel.textContent = `${payload.userName || 'Peer'} is typing...`;
+      typingEl.classList.remove('hidden');
+      clearTimeout(typingHideTimer);
+      typingHideTimer = setTimeout(() => typingEl.classList.add('hidden'), 3200);
+    } else {
+      typingEl.classList.add('hidden');
+    }
+  });
 }
 
 function getPeerFromRoom(room) {
@@ -126,6 +155,16 @@ function setupChatListeners() {
 
   const composerForm = document.getElementById('chatComposerForm');
   const messageInput = document.getElementById('chat-message-input');
+  if (messageInput) {
+    messageInput.addEventListener('input', () => {
+      if (!state.backendConnected || !activeRoomId) return;
+      const now = Date.now();
+      if (now - lastTypingSentAt > 1800) {
+        lastTypingSentAt = now;
+        apiClient.sendChatTyping(activeRoomId, true);
+      }
+    });
+  }
   if (composerForm && messageInput) {
     composerForm.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -135,8 +174,14 @@ function setupChatListeners() {
       try {
         state.sendMessage(activeRoomId, text);
         messageInput.value = '';
+        if (state.backendConnected) {
+          apiClient.sendChatTyping(activeRoomId, false);
+        }
         renderChatUI();
-        triggerSimulatedReply(activeRoomId, text);
+        // Only run simulated reply in offline/LocalStorage mode; live mode uses real-time SSE!
+        if (!state.backendConnected) {
+          triggerSimulatedReply(activeRoomId, text);
+        }
       } catch (err) {
         console.error('Send message error:', err);
       }
@@ -290,11 +335,15 @@ function renderActiveThread() {
   threadEl.innerHTML = messages.map((m) => {
     const isOutgoing = m.senderId === currentUserId;
     const timeStr = new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const seen = isOutgoing && Array.isArray(m.readBy) && m.readBy.some((id) => id !== currentUserId);
+    const receiptHtml = isOutgoing
+      ? ` <span class="message-receipt ${seen ? 'is-seen' : ''}" title="${seen ? 'Seen by recipient' : 'Sent'}">${seen ? '&#10003;&#10003; Seen' : '&#10003; Sent'}</span>`
+      : '';
     return `
       <div class="message-row ${isOutgoing ? 'outgoing' : 'incoming'}">
         <div class="message-bubble">
           <div>${escapeHtml(m.text)}</div>
-          <span class="message-timestamp">${escapeHtml(timeStr)}</span>
+          <span class="message-timestamp">${escapeHtml(timeStr)}${receiptHtml}</span>
         </div>
       </div>
     `;

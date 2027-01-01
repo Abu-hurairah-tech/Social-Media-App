@@ -311,6 +311,104 @@ export class CampusApiClient {
     return await this.request('GET', `/api/search?q=${encodeURIComponent(query || '')}`);
   }
 
+  async getPostsPaged(page = 1, limit = 10, filters = {}) {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (filters.userId) params.set('userId', filters.userId);
+    if (filters.category) params.set('category', filters.category);
+    if (filters.groupId) params.set('groupId', filters.groupId);
+    return await this.request('GET', `/api/posts?${params.toString()}`);
+  }
+
+  async uploadFile(file, category = 'post') {
+    if (!file) return { ok: false, data: { message: 'No file selected.' } };
+    if (!this.isBrowserSupported() || typeof FormData === 'undefined') {
+      return null;
+    }
+    if (!this.discovered) await this.discoverBaseUrl();
+    if (this.baseUrl === null) {
+      // Offline fallback: read small images as data URL
+      if (typeof FileReader !== 'undefined' && /^image\/(png|jpeg|webp|gif)$/i.test(file.type || '')) {
+        return await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve({ ok: true, status: 201, offline: true, data: { success: true, url: reader.result, fileName: file.name, contentType: file.type, sizeBytes: file.size } });
+          reader.onerror = () => resolve({ ok: false, data: { message: 'Could not read local file.' } });
+          reader.readAsDataURL(file);
+        });
+      }
+      return { ok: false, data: { message: 'Start the live server to upload PDFs and files.' } };
+    }
+
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('category', category);
+
+    const headers = { Accept: 'application/json' };
+    const token = this.getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    try {
+      const res = await getFetch()(`${this.baseUrl}/api/uploads`, { method: 'POST', headers, body: fd });
+      if (!res) return null;
+      let data = null;
+      try { data = await res.json(); } catch (e) {}
+      return { ok: res.ok, status: res.status, data };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async editComment(postId, commentId, text) {
+    return await this.request('PUT', `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`, { text });
+  }
+
+  async deleteComment(postId, commentId) {
+    return await this.request('DELETE', `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`);
+  }
+
+  async sendChatTyping(roomId, isTyping = true) {
+    return await this.request('POST', `/api/chat/conversations/${encodeURIComponent(roomId)}/typing`, { isTyping });
+  }
+
+  async markChatRead(roomId) {
+    return await this.request('POST', `/api/chat/conversations/${encodeURIComponent(roomId)}/read`, {});
+  }
+
+  async createReport(payload) {
+    return await this.request('POST', '/api/reports', payload);
+  }
+
+  async getAdminAnalytics() {
+    return await this.request('GET', '/api/admin/analytics');
+  }
+
+  async getAdminReports(status = 'pending') {
+    return await this.request('GET', `/api/admin/reports?status=${encodeURIComponent(status)}`);
+  }
+
+  async resolveAdminReport(id, payload) {
+    return await this.request('POST', `/api/admin/reports/${encodeURIComponent(id)}/resolve`, payload);
+  }
+
+  async updateUserRole(userId, payload) {
+    return await this.request('PATCH', `/api/admin/users/${encodeURIComponent(userId)}/role`, payload);
+  }
+
+  async sendEmailVerification() {
+    return await this.request('POST', '/api/auth/verify-email/send', {});
+  }
+
+  async confirmEmailVerification(code) {
+    return await this.request('POST', '/api/auth/verify-email/confirm', { code });
+  }
+
+  async forgotPassword(email) {
+    return await this.request('POST', '/api/auth/forgot-password', { email });
+  }
+
+  async resetPassword(payload) {
+    return await this.request('POST', '/api/auth/reset-password', payload);
+  }
+
   async ensureDemoToken(userId) {
     if (!userId) return null;
     const existingToken = this.getToken();
@@ -384,7 +482,11 @@ export class CampusApiClient {
       'comment:deleted',
       'notification:created',
       'chat:message',
-      'friends:updated'
+      'chat:typing',
+      'chat:read',
+      'friends:updated',
+      'report:created',
+      'user:updated'
     ];
 
     eventTypes.forEach((evtType) => {

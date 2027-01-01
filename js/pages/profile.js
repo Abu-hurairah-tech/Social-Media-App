@@ -12,6 +12,7 @@ import { renderSidebar, renderMobileBottomNav } from '../components/sidebar.js';
 import { openModal } from '../components/modal.js';
 import { renderPostCard, escapeHtml, getAuthorInitials } from '../components/postCard.js';
 import { resolveUserAvatar } from '../utils/avatar.js';
+import { apiClient } from '../services/apiClient.js';
 import { state } from '../store/state.js';
 
 let activeProfileUserId = 'u1';
@@ -119,8 +120,8 @@ function renderProfileHeader(user) {
   };
 
   setText('profileUniversityBadge', user.university || 'Punjab University');
-  setText('profileName', user.name || 'Student Scholar');
-  setText('profileYearBadge', user.year || 'Scholar');
+  setText('profileName', `${user.name || 'Student Scholar'}${user.isVerifiedScholar ? ' ✓' : ''}`);
+  setText('profileYearBadge', `${user.year || 'Scholar'}${user.role && user.role !== 'Student' ? ` • ${user.role}` : ''}`);
   setText('profileHeadline', user.headline || `${user.major || 'Computer Science'} Student`);
   setText('profileMajorBadge', user.major || 'Computer Science');
   setText('profileSemesterBadge', user.semester || 'Fall 2026');
@@ -563,6 +564,17 @@ export function openEditProfileModal() {
             <input type="text" id="editProfileCourses" class="form-control form-control-sm" value="${escapeHtml((user.courses || []).join(', '))}" />
           </div>
         </div>
+
+        <div class="edit-profile-row">
+          <div class="edit-profile-field">
+            <label for="editProfileAvatarFile" class="form-label font-xs">Upload New Avatar (PNG/JPG/WebP)</label>
+            <input type="file" id="editProfileAvatarFile" class="form-control form-control-sm" accept=".png,.jpg,.jpeg,.webp,.gif" />
+          </div>
+          <div class="edit-profile-field">
+            <label for="editProfileCoverFile" class="form-label font-xs">Upload Cover Banner (PNG/JPG/WebP)</label>
+            <input type="file" id="editProfileCoverFile" class="form-control form-control-sm" accept=".png,.jpg,.jpeg,.webp,.gif" />
+          </div>
+        </div>
       </form>
     `,
     footerButtons: [
@@ -574,7 +586,7 @@ export function openEditProfileModal() {
       {
         label: 'Save Changes',
         className: 'btn btn-primary btn-sm',
-        onClick: (m) => {
+        onClick: async (m) => {
           const nameInput = document.getElementById('editProfileName');
           const nameVal = nameInput ? nameInput.value.trim() : '';
           if (!nameVal) {
@@ -587,6 +599,19 @@ export function openEditProfileModal() {
             return el ? el.value.split(',').map((s) => s.trim()).filter(Boolean) : [];
           };
 
+          let nextAvatar = user.avatar;
+          let nextCover = user.coverImage;
+          const avatarFile = document.getElementById('editProfileAvatarFile')?.files?.[0];
+          const coverFile = document.getElementById('editProfileCoverFile')?.files?.[0];
+          if (avatarFile) {
+            const r = await apiClient.uploadFile(avatarFile, 'avatar');
+            if (r && r.ok && r.data?.url) nextAvatar = r.data.url;
+          }
+          if (coverFile) {
+            const r = await apiClient.uploadFile(coverFile, 'cover');
+            if (r && r.ok && r.data?.url) nextCover = r.data.url;
+          }
+
           const updates = {
             name: nameVal,
             headline: document.getElementById('editProfileHeadline')?.value.trim() || user.headline,
@@ -597,6 +622,8 @@ export function openEditProfileModal() {
             gpa: document.getElementById('editProfileGpa')?.value.trim() || user.gpa,
             location: document.getElementById('editProfileLocation')?.value.trim() || user.location,
             bio: document.getElementById('editProfileBio')?.value.trim() || user.bio,
+            avatar: nextAvatar,
+            coverImage: nextCover,
             skills: parseCsv('editProfileSkills'),
             courses: parseCsv('editProfileCourses')
           };

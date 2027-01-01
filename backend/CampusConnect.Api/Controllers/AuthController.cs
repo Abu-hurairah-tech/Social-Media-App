@@ -1,6 +1,9 @@
+using System.Security.Cryptography;
+using System.Text;
 using CampusConnect.Api.Data;
 using CampusConnect.Api.Models;
 using CampusConnect.Api.Security;
+using CampusConnect.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CampusConnect.Api.Controllers;
@@ -30,13 +33,26 @@ public sealed class AuthController : ControllerBase
     private readonly PasswordHasher _hasher;
     private readonly JwtTokenService _jwt;
     private readonly IHostEnvironment _env;
+    private readonly EmailService _email;
 
-    public AuthController(JsonDataStore store, PasswordHasher hasher, JwtTokenService jwt, IHostEnvironment env)
+    public AuthController(JsonDataStore store, PasswordHasher hasher, JwtTokenService jwt, IHostEnvironment env, EmailService email)
     {
         _store = store;
         _hasher = hasher;
         _jwt = jwt;
         _env = env;
+        _email = email;
+    }
+
+    private static string HashOtp(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value.Trim().ToUpperInvariant()))).ToLowerInvariant();
+
+    private static bool VerifyOtpHash(string? storedHash, string? provided)
+    {
+        if (string.IsNullOrWhiteSpace(storedHash) || string.IsNullOrWhiteSpace(provided)) return false;
+        var expected = Encoding.ASCII.GetBytes(storedHash);
+        var actual = Encoding.ASCII.GetBytes(HashOtp(provided));
+        return expected.Length == actual.Length && CryptographicOperations.FixedTimeEquals(expected, actual);
     }
 
     private string ClientIp => HttpContext.ResolveClientIp();
@@ -730,5 +746,200 @@ public sealed class AuthController : ControllerBase
             return Unauthorized(new { success = false, message = "Current password is incorrect." });
 
         return Ok(new { success = true, message = "Password updated successfully." });
+    }
+
+    [HttpPost("verify-email/send")]
+    public async Task<IActionResult> SendEmailVerification()
+    {
+        var authUserId = HttpContext.GetAuthenticatedUserId();
+        if (string.IsNullOrWhiteSpace(authUserId))
+            return Unauthorized(new { success = false, message = "Valid Bearer JWT token is required." });
+
+        var code = RandomNumberGenerator.GetInt32(100000, 999999).ToString();
+        var ip = ClientIp;
+        var ua = ClientUa;
+
+        var target = await _store.MutateAsync<(string Status, string Email, string Name)>(db =>
+        {
+            var user = db.Users.FirstOrDefault(u => u.Id == authUserId);
+            if (user is null) return ("not_found", string.Empty, string.Empty);
+            if (user.EmailVerified) return ("already_verified", user.Email, user.Name);
+
+            user.EmailVerificationCodeHash = HashOtp(code);
+            user.EmailVerificationExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(30).ToString("O");
+            JsonDataStore.AddAuditLogUnsafe(db, user.Id, "email_verification_sent", $"Sent verification code to {user.Email}.", ip, ua);
+            return ("ok", user.Email, user.Name);
+        });
+
+        if (target.Status == "not_found") return NotFound(new { success = false, message = "User not found." });
+        if (target.Status == "already_verified") return Ok(new { success = true, emailVerified = true, message = "Email is already verified." });
+
+        var sentViaSmtp = await _email.SendEmailAsync(
+            target.Email,
+            "CampusConnect — Verify your university email",
+            $"<p>Hello {System.Net.WebUtility.HtmlEncode(target.Name)},</p><p>Your verification code is: <strong>{code}</strong></p><p>This code expires in 30 minutes.</p>",
+            $"Verification code: {code} (expires in 30m)");
+
+        return Ok(new
+        {
+            success = true,
+            smtpConfigured = sentViaSmtp,
+            previewCode = sentViaSmtp ? null : code,
+            expiresInMinutes = 30,
+            message = sentViaSmtp
+                ? $"Verification code sent to {target.Email}."
+                : "Verification code generated (SMTP not configured — showing demo preview code)."
+        });
+    }
+
+    [HttpPost("verify-email/confirm")]
+    public async Task<IActionResult> ConfirmEmailVerification([FromBody] VerifyEmailConfirmRequest request)
+    {
+        var authUserId = HttpContext.GetAuthenticatedUserId();
+        if (string.IsNullOrWhiteSpace(authUserId))
+            return Unauthorized(new { success = false, message = "Valid Bearer JWT token is required." });
+
+        if (string.IsNullOrWhiteSpace(request.Code))
+            return BadRequest(new { success = false, message = "Verification code is required." });
+
+        var ip = ClientIp;
+        var ua = ClientUa;
+
+        var outcome = await _store.MutateAsync<string>(db =>
+        {
+            var user = db.Users.FirstOrDefault(u => u.Id == authUserId);
+            if (user is null) return "not_found";
+            if (user.EmailVerified) return "ok";
+
+            if (string.IsNullOrWhiteSpace(user.EmailVerificationCodeHash) ||
+                !DateTimeOffset.TryParse(user.EmailVerificationExpiresUtc, out var exp) ||
+                exp <= DateTimeOffset.UtcNow)
+            {
+                return "expired";
+            }
+
+            if (!VerifyOtpHash(user.EmailVerificationCodeHash, request.Code))
+                return "invalid";
+
+            user.EmailVerified = true;
+            user.EmailVerificationCodeHash = null;
+            user.EmailVerificationExpiresUtc = null;
+            JsonDataStore.AddAuditLogUnsafe(db, user.Id, "email_verified", $"Verified university email {user.Email}.", ip, ua);
+            return "ok";
+        });
+
+        return outcome switch
+        {
+            "ok" => Ok(new { success = true, emailVerified = true, message = "University email verified successfully!" }),
+            "expired" => BadRequest(new { success = false, message = "Verification code expired. Request a new code." }),
+            "not_found" => NotFound(new { success = false, message = "User not found." }),
+            _ => BadRequest(new { success = false, message = "Invalid verification code." })
+        };
+    }
+
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email) || !InputSanitizer.IsValidEmail(request.Email))
+            return BadRequest(new { success = false, message = "Please enter a valid university email address." });
+
+        var cleanEmail = request.Email.Trim().ToLowerInvariant();
+        const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        var rawToken = new string(Enumerable.Range(0, 6).Select(_ => chars[RandomNumberGenerator.GetInt32(chars.Length)]).ToArray());
+        var ip = ClientIp;
+        var ua = ClientUa;
+
+        var foundUser = await _store.MutateAsync<(bool Found, string Name)>(db =>
+        {
+            var user = db.Users.FirstOrDefault(u => u.Email.Equals(cleanEmail, StringComparison.OrdinalIgnoreCase));
+            if (user is null) return (false, string.Empty);
+
+            user.PasswordResetTokenHash = HashOtp(rawToken);
+            user.PasswordResetExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(15).ToString("O");
+            JsonDataStore.AddAuditLogUnsafe(db, user.Id, "password_reset_requested", $"Issued 15-minute password reset token for {user.Email}.", ip, ua);
+            return (true, user.Name);
+        });
+
+        if (!foundUser.Found)
+        {
+            // Prevent account enumeration
+            return Ok(new
+            {
+                success = true,
+                smtpConfigured = _email.IsSmtpConfigured,
+                expiresInMinutes = 15,
+                message = "If an account exists for that email, a 15-minute reset code has been dispatched."
+            });
+        }
+
+        var sentViaSmtp = await _email.SendEmailAsync(
+            cleanEmail,
+            "CampusConnect — Password Reset Token",
+            $"<p>Hello {System.Net.WebUtility.HtmlEncode(foundUser.Name)},</p><p>Your password reset token is: <strong>{rawToken}</strong></p><p>This token expires in 15 minutes.</p>",
+            $"Password reset token: {rawToken} (expires in 15m)");
+
+        return Ok(new
+        {
+            success = true,
+            smtpConfigured = sentViaSmtp,
+            expiresInMinutes = 15,
+            resetTokenPreview = sentViaSmtp ? null : rawToken,
+            message = sentViaSmtp
+                ? $"A 15-minute password reset token has been sent to {cleanEmail}."
+                : "Password reset token issued (SMTP not configured — showing demo preview token)."
+        });
+    }
+
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email) ||
+            string.IsNullOrWhiteSpace(request.Token) ||
+            string.IsNullOrWhiteSpace(request.NewPassword))
+        {
+            return BadRequest(new { success = false, message = "Email, reset token, and new password are required." });
+        }
+
+        if (request.NewPassword.Length < 6 || request.NewPassword.Length > 128)
+            return BadRequest(new { success = false, message = "New password must be between 6 and 128 characters." });
+
+        var cleanEmail = request.Email.Trim().ToLowerInvariant();
+        var ip = ClientIp;
+        var ua = ClientUa;
+
+        var outcome = await _store.MutateAsync<string>(db =>
+        {
+            var user = db.Users.FirstOrDefault(u => u.Email.Equals(cleanEmail, StringComparison.OrdinalIgnoreCase));
+            if (user is null) return "invalid";
+
+            if (string.IsNullOrWhiteSpace(user.PasswordResetTokenHash) ||
+                !DateTimeOffset.TryParse(user.PasswordResetExpiresUtc, out var exp) ||
+                exp <= DateTimeOffset.UtcNow)
+            {
+                return "expired";
+            }
+
+            if (!VerifyOtpHash(user.PasswordResetTokenHash, request.Token))
+                return "invalid";
+
+            user.PasswordHash = _hasher.Hash(request.NewPassword);
+            user.PasswordResetTokenHash = null;
+            user.PasswordResetExpiresUtc = null;
+            user.FailedLoginAttempts = 0;
+            user.LockoutEndUtc = null;
+
+            foreach (var s in db.Sessions.Where(s => s.UserId == user.Id && !s.IsRevoked))
+                s.IsRevoked = true;
+
+            JsonDataStore.AddAuditLogUnsafe(db, user.Id, "password_reset_completed", "Password reset via verified time-limited token; active sessions revoked.", ip, ua);
+            return "ok";
+        });
+
+        return outcome switch
+        {
+            "ok" => Ok(new { success = true, message = "Password reset successful! You can now sign in with your new password." }),
+            "expired" => BadRequest(new { success = false, message = "Reset token has expired. Request a new one." }),
+            _ => BadRequest(new { success = false, message = "Invalid email or reset token." })
+        };
     }
 }

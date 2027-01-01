@@ -25,8 +25,30 @@ public sealed class PostsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] string? userId, [FromQuery] string? category, [FromQuery] string? groupId)
+    public async Task<IActionResult> GetAll(
+        [FromQuery] string? userId,
+        [FromQuery] string? category,
+        [FromQuery] string? groupId,
+        [FromQuery] int? page,
+        [FromQuery] int? limit)
     {
+        if (page.HasValue)
+        {
+            var safePage = Math.Max(1, page.Value);
+            var safeLimit = Math.Clamp(limit ?? 10, 1, 50);
+            var (items, totalCount) = await _store.QueryPostsPagedAsync(safePage, safeLimit, userId, category, groupId);
+            var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)safeLimit));
+            return Ok(new
+            {
+                items,
+                page = safePage,
+                limit = safeLimit,
+                totalCount,
+                totalPages,
+                hasMore = safePage < totalPages
+            });
+        }
+
         var posts = await _store.ReadAsync(db =>
         {
             IEnumerable<PostEntity> query = db.Posts;
@@ -416,6 +438,52 @@ public sealed class PostsController : ControllerBase
         return Ok(updated);
     }
 
+    [HttpPut("{postId}/comments/{commentId}")]
+    public async Task<IActionResult> UpdateComment(string postId, string commentId, [FromBody] UpdateCommentRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Text))
+            return BadRequest(new { message = "Comment text cannot be empty." });
+
+        var actorId = HttpContext.ResolveActorUserId();
+        var cleanText = InputSanitizer.ClampText(request.Text, 4000);
+
+        var outcome = await _store.MutateAsync<(int Status, string? Error, CommentEntity? Comment)>(db =>
+        {
+            var comment = db.Comments.FirstOrDefault(c => c.Id == commentId && c.PostId == postId);
+            if (comment is null) return (StatusCodes.Status404NotFound, "Comment not found.", null);
+
+            if (!string.Equals(comment.AuthorId, actorId, StringComparison.Ordinal))
+                return (StatusCodes.Status403Forbidden, "You can only edit your own comments.", null);
+
+            var now = DateTime.UtcNow.ToString("O");
+            comment.Text = cleanText;
+            comment.UpdatedAt = now;
+
+            var post = db.Posts.FirstOrDefault(p => p.Id == postId);
+            var embedded = post?.Comments.FirstOrDefault(c => c.Id == commentId);
+            if (embedded is not null)
+            {
+                embedded.Text = cleanText;
+                embedded.UpdatedAt = now;
+            }
+
+            return (StatusCodes.Status200OK, null, comment.Clone());
+        });
+
+        if (outcome.Status != StatusCodes.Status200OK)
+            return StatusCode(outcome.Status, new { message = outcome.Error });
+
+        _events.Broadcast("comment:updated", new
+        {
+            postId,
+            commentId,
+            text = outcome.Comment!.Text,
+            updatedAt = outcome.Comment.UpdatedAt,
+            comment = outcome.Comment
+        });
+        return Ok(outcome.Comment);
+    }
+
     [HttpDelete("{postId}/comments/{commentId}")]
     public async Task<IActionResult> DeleteComment(string postId, string commentId)
     {
@@ -428,10 +496,16 @@ public sealed class PostsController : ControllerBase
             var target = db.Comments.FirstOrDefault(c => c.Id == commentId && c.PostId == postId);
             if (target is null) return (StatusCodes.Status404NotFound, "Comment not found.", 0, 0, new List<string>());
 
+            var actor = db.Users.FirstOrDefault(u => u.Id == actorId);
+            var isMod = actor is not null && (
+                string.Equals(actor.Role, "Admin", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(actor.Role, "Faculty", StringComparison.OrdinalIgnoreCase));
+
             if (!string.Equals(target.AuthorId, actorId, StringComparison.Ordinal) &&
-                !string.Equals(post.AuthorId, actorId, StringComparison.Ordinal))
+                !string.Equals(post.AuthorId, actorId, StringComparison.Ordinal) &&
+                !isMod)
             {
-                return (StatusCodes.Status403Forbidden, "Only the comment author or post author can delete this comment.", 0, 0, new List<string>());
+                return (StatusCodes.Status403Forbidden, "Only the comment author, post author, or a moderator can delete this comment.", 0, 0, new List<string>());
             }
 
             var toRemove = new HashSet<string> { commentId };

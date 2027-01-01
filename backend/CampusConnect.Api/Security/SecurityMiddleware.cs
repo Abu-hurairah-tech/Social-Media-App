@@ -106,7 +106,8 @@ public sealed class StaticAssetBoundaryMiddleware
         "/pages/",
         "/css/",
         "/js/",
-        "/assets/"
+        "/assets/",
+        "/uploads/"
     };
 
     private static readonly HashSet<string> AllowedExactPaths = new(StringComparer.OrdinalIgnoreCase)

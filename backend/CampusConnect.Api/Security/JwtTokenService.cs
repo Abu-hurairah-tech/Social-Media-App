@@ -87,6 +87,7 @@ public sealed class JwtTokenService
             ["email"] = user.Email,
             ["name"] = user.Name,
             ["studentId"] = user.StudentId,
+            ["role"] = string.IsNullOrWhiteSpace(user.Role) ? "Student" : user.Role,
             ["iss"] = _issuer,
             ["aud"] = _audience,
             ["nbf"] = now - 60,
@@ -184,6 +185,11 @@ public sealed class JwtTokenService
             if (root.TryGetProperty("studentId", out var sidEl) && sidEl.GetString() is { } sid)
             {
                 claims.Add(new Claim("studentId", sid));
+            }
+            if (root.TryGetProperty("role", out var roleEl) && roleEl.GetString() is { } role)
+            {
+                claims.Add(new Claim(ClaimTypes.Role, role));
+                claims.Add(new Claim("role", role));
             }
             if (root.TryGetProperty("sid", out var sessionEl) && sessionEl.GetString() is { } sessionId)
             {
