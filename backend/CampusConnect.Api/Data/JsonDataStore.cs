@@ -332,12 +332,19 @@ public sealed class JsonDataStore
             user.SavedPostIds ??= new();
             user.SkillEndorsements ??= new();
             user.RecoveryCodes ??= new();
+            if (string.IsNullOrWhiteSpace(user.University) ||
+                user.University.Contains("Pacific University", StringComparison.OrdinalIgnoreCase))
+            {
+                user.University = "Punjab University";
+            }
         }
 
         foreach (var opp in db.Opportunities)
         {
             opp.RequiredSkills ??= new();
             opp.ApplicantIds ??= new();
+            if (string.Equals(opp.Organization, "Pacific Systems Lab", StringComparison.OrdinalIgnoreCase))
+                opp.Organization = "Punjab Systems Lab";
         }
 
         foreach (var comment in db.Comments)

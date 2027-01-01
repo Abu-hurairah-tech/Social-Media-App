@@ -38,7 +38,7 @@ public static class SeedDataFactory
                 {
                     Id = "u1", Name = "Harry Thorne", Email = "harry@univ.edu", PasswordHash = defaultPasswordHash,
                     Headline = "CS Senior & Distributed Systems Enthusiast", Major = "Computer Science",
-                    Department = "School of Computing", Semester = "Fall 2026", University = "Pacific University",
+                    Department = "School of Computing", Semester = "Fall 2026", University = "Punjab University",
                     Year = "Senior", Bio = "Building fault-tolerant distributed systems and modern web applications. Teaching assistant for CS501. Passionate about consensus protocols, Go, and ASP.NET Core.",
                     Avatar = "assets/images/avatar-1.svg", CoverImage = "assets/images/cover-default.svg",
                     StudentId = "PU-2023-CS042", Gpa = "3.92", Location = "Campus Science Center, Lab 304",
@@ -58,7 +58,7 @@ public static class SeedDataFactory
                 {
                     Id = "u2", Name = "Elena Rostova", Email = "elena@univ.edu", PasswordHash = defaultPasswordHash,
                     Headline = "AI & Multimodal Vision Research Fellow", Major = "Artificial Intelligence",
-                    Department = "Data Science Institute", Semester = "Fall 2026", University = "Pacific University",
+                    Department = "Data Science Institute", Semester = "Fall 2026", University = "Punjab University",
                     Year = "Graduate", Bio = "Focusing on 3D medical image segmentation and diffusion models for biomedical diagnostics. Research Fellow at the University ML Center.",
                     Avatar = "assets/images/avatar-2.svg", CoverImage = "assets/images/cover-default.svg",
                     StudentId = "PU-2022-AI018", Gpa = "4.00", Location = "Data Science Tower, Room 512",
@@ -77,7 +77,7 @@ public static class SeedDataFactory
                 {
                     Id = "u3", Name = "Marcus Vance", Email = "marcus@univ.edu", PasswordHash = defaultPasswordHash,
                     Headline = "Software Engineering Sophomore & Web Dev", Major = "Software Engineering",
-                    Department = "School of Computing", Semester = "Fall 2026", University = "Pacific University",
+                    Department = "School of Computing", Semester = "Fall 2026", University = "Punjab University",
                     Year = "Sophomore", Bio = "Crafting lightweight, responsive user interfaces with zero framework overhead. Robotics hobbyist and ACM Web Master.",
                     Avatar = "assets/images/avatar-3.svg", CoverImage = "assets/images/cover-default.svg",
                     StudentId = "PU-2024-SE089", Gpa = "3.78", Location = "Founders Hall, East Wing",
@@ -96,7 +96,7 @@ public static class SeedDataFactory
                 {
                     Id = "u4", Name = "Priya Sharma", Email = "priya@univ.edu", PasswordHash = defaultPasswordHash,
                     Headline = "Bioinformatics Scholar & Computational Biologist", Major = "Bioinformatics",
-                    Department = "Department of Biosciences", Semester = "Fall 2026", University = "Pacific University",
+                    Department = "Department of Biosciences", Semester = "Fall 2026", University = "Punjab University",
                     Year = "Junior", Bio = "Working on scalable genomic variant pipelines and molecular dynamics simulations on university clusters. President of Women in STEM.",
                     Avatar = "assets/images/avatar-4.svg", CoverImage = "assets/images/cover-default.svg",
                     StudentId = "PU-2023-BI031", Gpa = "3.88", Location = "Biotech Pavilion, Suite 102",
@@ -114,7 +114,7 @@ public static class SeedDataFactory
                 {
                     Id = "u5", Name = "Liam Gallagher", Email = "liam@univ.edu", PasswordHash = defaultPasswordHash,
                     Headline = "Cybersecurity Analyst & Protocol Engineer", Major = "Cybersecurity",
-                    Department = "Information Assurance", Semester = "Fall 2026", University = "Pacific University",
+                    Department = "Information Assurance", Semester = "Fall 2026", University = "Punjab University",
                     Year = "Graduate", Bio = "Auditing cryptographic primitives and network protocols. Active bug bounty hunter and competitive CTF captain.",
                     Avatar = "assets/images/avatar-5.svg", CoverImage = "assets/images/cover-default.svg",
                     StudentId = "PU-2022-CY009", Gpa = "3.95", Location = "Cyber Defense Lab, Basement Level",
@@ -268,7 +268,7 @@ public static class SeedDataFactory
                 {
                     Id = "opp1",
                     Title = "Undergraduate Research Assistant — Distributed Consensus",
-                    Organization = "Pacific Systems Lab",
+                    Organization = "Punjab Systems Lab",
                     Type = "Research",
                     Location = "Campus Science Center (Hybrid)",
                     Stipend = "$22/hr • 12 hrs/wk",

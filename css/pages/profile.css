@@ -89,6 +89,27 @@
   pointer-events: auto;
 }
 
+.profile-university-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+}
+
+.profile-university-label::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--color-primary);
+}
+
 .profile-cover-edit-btn {
   background-color: rgba(255, 255, 255, 0.92);
   color: var(--color-gray-900);
@@ -157,9 +178,17 @@
 
 .profile-name-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 10px;
+}
+
+.profile-name-row .badge {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
 .profile-name {
@@ -180,8 +209,23 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
+  gap: 0;
+  margin-top: 6px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.profile-meta-badges > *:not(:last-child)::after {
+  content: '·';
+  margin: 0 10px;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.profile-meta-badges .badge-course {
+  border-bottom: none;
+  padding-bottom: 0;
+  color: var(--text-secondary);
 }
 
 .profile-actions {

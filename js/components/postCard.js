@@ -11,6 +11,7 @@
 import { state } from '../store/state.js';
 import { openModal } from './modal.js';
 import { getBasePath } from './navbar.js';
+import { resolveUserAvatar } from '../utils/avatar.js';
 
 export const createModal = openModal;
 
@@ -288,7 +289,7 @@ function highlightCodeSnippet(rawCode) {
     <header class="post-header">
       <div class="post-author-box">
         <span class="avatar avatar-md">
-          <img src="${escapeHtml(resolvePath(author.avatar || 'assets/images/avatar-1.svg', base))}" alt="${escapeHtml(author.name)}" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\\'avatar-fallback\\'>${escapeHtml(initials)}</div>';" />
+          <img src="${escapeHtml(resolveUserAvatar(author.avatar, author.name, base))}" alt="${escapeHtml(author.name)}" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\\'avatar-fallback\\'>${escapeHtml(initials)}</div>';" />
         </span>
         <div class="post-author-details">
           <div class="post-author-name-row">
@@ -383,7 +384,7 @@ function highlightCodeSnippet(rawCode) {
       <!-- Comment Composer Input -->
       <form class="comment-composer-form" id="commentForm-${post.id}">
         <span class="avatar avatar-sm">
-          <img src="${escapeHtml(resolvePath(currentUser ? currentUser.avatar : 'assets/images/avatar-1.svg', base))}" alt="User Avatar" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\\'avatar-fallback\\'>${escapeHtml(getAuthorInitials(currentUser ? currentUser.name : 'User'))}</div>';" />
+          <img src="${escapeHtml(resolveUserAvatar(currentUser ? currentUser.avatar : '', currentUser ? currentUser.name : 'User', base))}" alt="User Avatar" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\\'avatar-fallback\\'>${escapeHtml(getAuthorInitials(currentUser ? currentUser.name : 'User'))}</div>';" />
         </span>
         <input
           type="text"
@@ -583,7 +584,7 @@ function attachPostCardListeners(card, post, base = '') {
     return `
       <div class="comment-item ${isReply ? 'is-reply' : 'is-root'}" id="comment-${c.id}" data-comment-id="${c.id}">
         <span class="avatar ${avatarClass}">
-          <img src="${escapeHtml(resolvePath(commentAuthor.avatar || 'assets/images/avatar-2.svg', base))}" alt="${escapeHtml(commentAuthor.name)}" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\\'avatar-fallback\\'>${escapeHtml(cInitials)}</div>';" />
+          <img src="${escapeHtml(resolveUserAvatar(commentAuthor.avatar, commentAuthor.name, base))}" alt="${escapeHtml(commentAuthor.name)}" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\\'avatar-fallback\\'>${escapeHtml(cInitials)}</div>';" />
         </span>
         <div class="comment-bubble">
           <div class="comment-header">

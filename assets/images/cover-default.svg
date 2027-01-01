@@ -19,6 +19,6 @@
     <path d="M 96 254 h 16 M 104 246 v 16"/>
   </g>
   <circle cx="1104" cy="254" r="3.5" fill="#FF4D2D"/>
-  <text x="64" y="168" font-family="'Instrument Serif', Georgia, serif" font-size="48" letter-spacing="-1" fill="#F4F0E8">Pacific Research Archive</text>
-  <text x="66" y="202" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" letter-spacing="2" fill="#9B9589">VOL. 26 // COURSEWORK, LAB NOTES &amp; CODE ARTIFACTS</text>
+  <text x="64" y="168" font-family="'Instrument Serif', Georgia, serif" font-size="48" letter-spacing="-1" fill="#F4F0E8">Punjab Research Archive</text>
+  <text x="66" y="202" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" letter-spacing="2" fill="#9B9589">COURSEWORK, LAB NOTES &amp; CODE ARTIFACTS</text>
 </svg>
