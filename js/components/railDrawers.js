@@ -232,7 +232,7 @@ export function syncRailDomState() {
   if (leftBar) {
     leftBar.classList.toggle('is-pinned', effectiveLeftPinned);
     const status = leftBar.querySelector('.rail-drawer-status-text');
-    if (status) status.textContent = effectiveLeftPinned ? 'Profile · Pinned' : 'Profile · Peek';
+    if (status) status.textContent = effectiveLeftPinned ? 'Profile · Pinned' : 'Profile';
     const pinBtn = document.getElementById('leftRailInlinePinBtn');
     if (pinBtn) pinBtn.classList.toggle('hidden', effectiveLeftPinned);
   }
@@ -241,7 +241,7 @@ export function syncRailDomState() {
   if (rightBar) {
     rightBar.classList.toggle('is-pinned', effectiveRightPinned);
     const status = rightBar.querySelector('.rail-drawer-status-text');
-    if (status) status.textContent = effectiveRightPinned ? `${rightLabel} · Pinned` : `${rightLabel} · Peek`;
+    if (status) status.textContent = effectiveRightPinned ? `${rightLabel} · Pinned` : `${rightLabel}`;
     const pinBtn = document.getElementById('rightRailInlinePinBtn');
     if (pinBtn) pinBtn.classList.toggle('hidden', effectiveRightPinned);
   }
@@ -518,7 +518,7 @@ function ensureDrawerControlBars() {
     }
     if (!document.getElementById('leftRailDrawerBar')) {
       const target = leftRail.querySelector('.sidebar-nav') || leftRail;
-      const bar = buildDrawerBar('left', 'Profile · Peek', 'Pin Profile panel permanently open', 'Close Profile panel');
+      const bar = buildDrawerBar('left', 'Profile', 'Pin Profile panel permanently open', 'Close Profile panel');
       bar.querySelector('#leftRailInlinePinBtn')?.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -548,7 +548,7 @@ function ensureDrawerControlBars() {
     }
     if (!document.getElementById('rightRailDrawerBar')) {
       const rightLabel = getRightRailLabel();
-      const bar = buildDrawerBar('right', `${rightLabel} · Peek`, `Pin ${rightLabel} panel permanently open`, `Close ${rightLabel} panel`);
+      const bar = buildDrawerBar('right', `${rightLabel}`, `Pin ${rightLabel} panel permanently open`, `Close ${rightLabel} panel`);
       bar.querySelector('#rightRailInlinePinBtn')?.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();

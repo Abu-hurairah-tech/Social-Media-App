@@ -8,6 +8,7 @@ import { apiClient } from '../services/apiClient.js';
 import { openSecurityCenterModal } from './securityModal.js';
 import { openOpportunitiesModal } from './opportunitiesModal.js';
 import { openCommandPalette, bindCommandPaletteShortcut } from './commandPalette.js';
+import { resolveUserAvatar } from '../utils/avatar.js';
 import { initDesktopRailDrawers, bindNavbarRailTriggers, hasRightRailOnPage, getRightRailLabel } from './railDrawers.js';
 
 let activeNavbarMount = null;
@@ -165,7 +166,7 @@ export function renderNavbar(mountElement, options = {}) {
   const safeName = escapeHtml(currentUser ? currentUser.name : 'Student Scholar');
   const safeHeadline = escapeHtml(currentUser ? (currentUser.headline || currentUser.major) : 'Computer Science');
   const safeStudentId = escapeHtml(currentUser ? currentUser.studentId : 'PU-2023-CS042');
-  const safeAvatar = escapeHtml(resolveAsset(currentUser ? currentUser.avatar : '', base));
+  const safeAvatar = escapeHtml(resolveUserAvatar(currentUser ? currentUser.avatar : '', currentUser ? currentUser.name : 'Student Scholar', base));
   const rightRailExists = hasRightRailOnPage();
   const rightRailLabel = escapeHtml(getRightRailLabel());
 
@@ -334,7 +335,7 @@ function renderSearchResults(searchDropdown, q, base, data) {
     html += `<div class="search-cat-label">Scholars</div>`;
     html += users.slice(0, 4).map((u) => `
       <a href="${base}pages/profile.html?userId=${encodeURIComponent(u.id)}" class="search-dropdown-item" role="option">
-        <span class="avatar avatar-xs"><img src="${escapeHtml(resolveAsset(u.avatar, base))}" alt="${escapeHtml(u.name)}" /></span>
+        <span class="avatar avatar-xs"><img src="${escapeHtml(resolveUserAvatar(u.avatar, u.name, base))}" alt="${escapeHtml(u.name)}" /></span>
         <div class="search-dropdown-meta">
           <span class="search-dropdown-name">${escapeHtml(u.name)}</span>
           <span class="search-dropdown-sub">${escapeHtml(u.headline || u.major || '')}</span>

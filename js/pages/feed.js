@@ -10,6 +10,7 @@
 
 import { renderNavbar, initTheme } from '../components/navbar.js';
 import { renderSidebar, renderMobileBottomNav } from '../components/sidebar.js';
+import { resolveUserAvatar } from '../utils/avatar.js';
 import { openModal as createModal, openModal } from '../components/modal.js';
 import { renderPostCard } from '../components/postCard.js';
 import { openOpportunitiesModal } from '../components/opportunitiesModal.js';
@@ -103,13 +104,14 @@ function updateComposerAuthorInfo(user) {
   const nameEl = document.getElementById('composerUserName');
   const metaEl = document.getElementById('composerUserMeta');
 
-  if (avatarImg && user.avatar) {
-    avatarImg.src = user.avatar;
+  const resolvedUserAvatar = resolveUserAvatar(user.avatar, user.name, '');
+  if (avatarImg) {
+    avatarImg.src = resolvedUserAvatar;
     avatarImg.alt = user.name || 'User avatar';
   }
   const collapsedAvatar = document.getElementById('composerCollapsedAvatar');
-  if (collapsedAvatar && user.avatar) {
-    collapsedAvatar.src = user.avatar;
+  if (collapsedAvatar) {
+    collapsedAvatar.src = resolvedUserAvatar;
     collapsedAvatar.alt = user.name || 'User avatar';
   }
   if (nameEl && user.name) {
@@ -566,7 +568,7 @@ function renderSponsoredWidget() {
     : {
         id: null,
         title: 'Annual Computing Research Symposium 2026',
-        sponsorName: 'Pacific University CS Dept',
+        sponsorName: 'Punjab University CS Dept',
         tagline: 'Submit coursework demos & software prototypes. Grants up to $5,000 for top undergraduate projects.',
         badge: 'Symposium Placement',
         ctaLink: 'pages/ads-manager.html'
@@ -623,7 +625,7 @@ function renderOnlinePeersWidget() {
           <li class="peer-item" id="peer-item-${peer.id}">
             <div class="peer-info">
               <span class="avatar avatar-sm">
-                <img src="${escapeHtml(peer.avatar || 'assets/images/avatar-2.svg')}" alt="${escapeHtml(peer.name)}" />
+                <img src="${escapeHtml(resolveUserAvatar(peer.avatar, peer.name, ''))}" alt="${escapeHtml(peer.name)}" />
               </span>
               <div class="flex flex-col">
                 <a href="pages/profile.html?userId=${escapeHtml(peer.id)}" class="font-xs font-weight-semibold text-primary">

@@ -29,7 +29,7 @@ public sealed class UserEntity
     public string Major { get; set; } = "Computer Science";
     public string Department { get; set; } = "School of Computing";
     public string Semester { get; set; } = "Fall 2026";
-    public string University { get; set; } = "Pacific University";
+    public string University { get; set; } = "Punjab University";
     public string Year { get; set; } = "Freshman";
     public string Bio { get; set; } = string.Empty;
     public string Avatar { get; set; } = "assets/images/avatar-1.svg";

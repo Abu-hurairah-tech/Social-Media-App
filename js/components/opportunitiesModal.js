@@ -71,7 +71,7 @@ export function openOpportunitiesModal(initialTab = 'browse') {
           </div>
           <div class="form-group mb-1">
             <label class="form-label font-xs">Lab / Organization *</label>
-            <input type="text" id="oppOrg" class="form-control form-control-sm" placeholder="e.g. Pacific Computing Lab" required />
+            <input type="text" id="oppOrg" class="form-control form-control-sm" placeholder="e.g. Punjab Computing Lab" required />
           </div>
           <div class="flex gap-3 flex-wrap">
             <div class="form-group mb-1 flex-1" style="min-width:140px;">

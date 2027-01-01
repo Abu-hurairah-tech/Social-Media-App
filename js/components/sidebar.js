@@ -7,6 +7,7 @@ import { state } from '../store/state.js';
 import { getBasePath } from './navbar.js';
 import { openSecurityCenterModal } from './securityModal.js';
 import { openOpportunitiesModal } from './opportunitiesModal.js';
+import { resolveUserAvatar } from '../utils/avatar.js';
 import { initDesktopRailDrawers } from './railDrawers.js';
 
 function escapeHtml(str) {
@@ -32,7 +33,7 @@ export function renderSidebar(mountElement, options = {}) {
   const currentUser = state.getCurrentUser();
   const safeName = escapeHtml(currentUser ? currentUser.name : 'Student Scholar');
   const safeStudentId = escapeHtml(currentUser ? (currentUser.studentId || 'PU-SCHOLAR') : 'PU-SCHOLAR');
-  const safeAvatar = escapeHtml(resolveAsset(currentUser ? currentUser.avatar : '', base));
+  const safeAvatar = escapeHtml(resolveUserAvatar(currentUser ? currentUser.avatar : '', currentUser ? currentUser.name : 'Student Scholar', base));
   const connectionsCount = currentUser && Array.isArray(currentUser.friends) ? currentUser.friends.length : 0;
   const savedCount = typeof state.getSavedPostIds === 'function' ? state.getSavedPostIds().length : 0;
 
@@ -163,7 +164,7 @@ export function renderSidebar(mountElement, options = {}) {
         </div>
       </div>
 
-      <div class="ed-rail-footer">Archive v4.0 &middot; Pacific Univ.</div>
+      <div class="ed-rail-footer">Punjab University</div>
     </nav>
   `;
 

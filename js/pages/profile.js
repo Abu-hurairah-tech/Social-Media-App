@@ -11,6 +11,7 @@ import { renderNavbar, initTheme } from '../components/navbar.js';
 import { renderSidebar, renderMobileBottomNav } from '../components/sidebar.js';
 import { openModal } from '../components/modal.js';
 import { renderPostCard, escapeHtml, getAuthorInitials } from '../components/postCard.js';
+import { resolveUserAvatar } from '../utils/avatar.js';
 import { state } from '../store/state.js';
 
 let activeProfileUserId = 'u1';
@@ -108,8 +109,7 @@ function renderProfileHeader(user) {
 
   const avatarImg = document.getElementById('profileAvatarImg');
   if (avatarImg) {
-    const avatarPath = user.avatar || 'assets/images/avatar-1.svg';
-    avatarImg.src = avatarPath.startsWith('..') || avatarPath.startsWith('http') ? avatarPath : `../${avatarPath}`;
+    avatarImg.src = resolveUserAvatar(user.avatar, user.name, '../');
     avatarImg.alt = user.name;
   }
 
@@ -118,7 +118,7 @@ function renderProfileHeader(user) {
     if (el) el.textContent = value;
   };
 
-  setText('profileUniversityBadge', user.university || 'Pacific University');
+  setText('profileUniversityBadge', user.university || 'Punjab University');
   setText('profileName', user.name || 'Student Scholar');
   setText('profileYearBadge', user.year || 'Scholar');
   setText('profileHeadline', user.headline || `${user.major || 'Computer Science'} Student`);
@@ -150,8 +150,7 @@ function renderProfileHeader(user) {
     if (msgBtn) msgBtn.classList.add('hidden');
     const composerAvatar = document.getElementById('profileComposerAvatar');
     if (composerAvatar) {
-      const av = user.avatar || 'assets/images/avatar-1.svg';
-      composerAvatar.src = av.startsWith('..') ? av : `../${av}`;
+      composerAvatar.src = resolveUserAvatar(user.avatar, user.name, '../');
     }
   } else {
     if (msgBtn) {
@@ -281,7 +280,7 @@ function renderAboutTab(user) {
       <div class="about-detail-list">
         <div class="about-detail-item">
           <span class="about-detail-label">University</span>
-          <span class="about-detail-value">${escapeHtml(user.university || 'Pacific University')}</span>
+          <span class="about-detail-value">${escapeHtml(user.university || 'Punjab University')}</span>
         </div>
         <div class="about-detail-item">
           <span class="about-detail-label">Department</span>
@@ -378,8 +377,7 @@ function renderFriendsTab(user) {
   }
 
   grid.innerHTML = friends.map((friend) => {
-    const avatarPath = friend.avatar || 'assets/images/avatar-2.svg';
-    const resolvedAvatar = avatarPath.startsWith('..') || avatarPath.startsWith('http') ? avatarPath : `../${avatarPath}`;
+    const resolvedAvatar = resolveUserAvatar(friend.avatar, friend.name, '../');
     const initials = getAuthorInitials(friend.name);
 
     return `
@@ -531,17 +529,23 @@ export function openEditProfileModal() {
         <div class="edit-profile-row">
           <div class="edit-profile-field">
             <label for="editProfileYear" class="form-label font-xs">Academic Year</label>
-            <input type="text" id="editProfileYear" class="form-control form-control-sm" value="${escapeHtml(user.year || '')}" />
+            <input type="text" id="editProfileYear" class="form-control form-control-sm" value="${escapeHtml(user.year || '')}" placeholder="e.g. Junior, Senior" />
           </div>
+          <div class="edit-profile-field">
+            <label for="editProfileSemester" class="form-label font-xs">Semester</label>
+            <input type="text" id="editProfileSemester" class="form-control form-control-sm" value="${escapeHtml(user.semester || '')}" placeholder="e.g. Fall 2026" />
+          </div>
+        </div>
+
+        <div class="edit-profile-row">
           <div class="edit-profile-field">
             <label for="editProfileGpa" class="form-label font-xs">Cumulative GPA</label>
             <input type="text" id="editProfileGpa" class="form-control form-control-sm" value="${escapeHtml(user.gpa || '')}" />
           </div>
-        </div>
-
-        <div class="edit-profile-field">
-          <label for="editProfileLocation" class="form-label font-xs">Campus Lab / Location</label>
-          <input type="text" id="editProfileLocation" class="form-control form-control-sm" value="${escapeHtml(user.location || '')}" />
+          <div class="edit-profile-field">
+            <label for="editProfileLocation" class="form-label font-xs">Campus Lab / Location</label>
+            <input type="text" id="editProfileLocation" class="form-control form-control-sm" value="${escapeHtml(user.location || '')}" />
+          </div>
         </div>
 
         <div class="edit-profile-field">
@@ -589,6 +593,7 @@ export function openEditProfileModal() {
             major: document.getElementById('editProfileMajor')?.value.trim() || user.major,
             department: document.getElementById('editProfileDepartment')?.value.trim() || user.department,
             year: document.getElementById('editProfileYear')?.value.trim() || user.year,
+            semester: document.getElementById('editProfileSemester')?.value.trim() || user.semester,
             gpa: document.getElementById('editProfileGpa')?.value.trim() || user.gpa,
             location: document.getElementById('editProfileLocation')?.value.trim() || user.location,
             bio: document.getElementById('editProfileBio')?.value.trim() || user.bio,

@@ -395,7 +395,7 @@ export class StateManager {
       major: major,
       department: department,
       semester: userData.semester || 'Fall 2026',
-      university: userData.university || 'Pacific University',
+      university: userData.university || 'Punjab University',
       year: userData.year || 'Freshman',
       bio: userData.bio || 'Student scholar showcasing coursework, projects, and research.',
       avatar: userData.avatar || 'assets/images/avatar-1.svg',
