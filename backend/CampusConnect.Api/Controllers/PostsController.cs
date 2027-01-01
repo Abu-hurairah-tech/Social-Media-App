@@ -1,6 +1,7 @@
 using CampusConnect.Api.Data;
 using CampusConnect.Api.Models;
 using CampusConnect.Api.Security;
+using CampusConnect.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CampusConnect.Api.Controllers;
@@ -15,10 +16,12 @@ public sealed class PostsController : ControllerBase
     };
 
     private readonly JsonDataStore _store;
+    private readonly RealtimeEventBus _events;
 
-    public PostsController(JsonDataStore store)
+    public PostsController(JsonDataStore store, RealtimeEventBus events)
     {
         _store = store;
+        _events = events;
     }
 
     [HttpGet]
@@ -168,6 +171,7 @@ public sealed class PostsController : ControllerBase
             return post.Clone();
         });
 
+        _events.Broadcast("post:created", created);
         return StatusCode(StatusCodes.Status201Created, created);
     }
 
@@ -196,6 +200,9 @@ public sealed class PostsController : ControllerBase
         if (outcome.Status != StatusCodes.Status200OK)
             return StatusCode(outcome.Status, new { message = outcome.Error });
 
+        if (outcome.Post is not null)
+            _events.Broadcast("post:updated", outcome.Post);
+
         return Ok(outcome.Post);
     }
 
@@ -223,6 +230,7 @@ public sealed class PostsController : ControllerBase
         if (outcome.Status != StatusCodes.Status200OK)
             return StatusCode(outcome.Status, new { message = outcome.Error });
 
+        _events.Broadcast("post:deleted", new { postId = id });
         return Ok(new { deleted = true, postId = id });
     }
 
@@ -239,10 +247,10 @@ public sealed class PostsController : ControllerBase
 
         var userId = HttpContext.ResolveActorUserId(request?.UserId);
 
-        var updated = await _store.MutateAsync<PostEntity?>(db =>
+        var reactOutcome = await _store.MutateAsync<(PostEntity? Post, NotificationEntity? Notification)>(db =>
         {
             var post = db.Posts.FirstOrDefault(p => p.Id == id);
-            if (post is null) return null;
+            if (post is null) return (null, null);
 
             post.Reactions ??= PostEntity.CreateEmptyReactions();
             foreach (var key in AllowedReactions)
@@ -251,6 +259,7 @@ public sealed class PostsController : ControllerBase
                     post.Reactions[key] = new List<string>();
             }
 
+            NotificationEntity? notif = null;
             var list = post.Reactions[reactionType];
             if (list.Contains(userId))
             {
@@ -263,7 +272,7 @@ public sealed class PostsController : ControllerBase
                 list.Add(userId);
 
                 var actor = db.Users.FirstOrDefault(u => u.Id == userId);
-                JsonDataStore.AddNotificationUnsafe(
+                notif = JsonDataStore.AddNotificationUnsafe(
                     db,
                     post.AuthorId,
                     userId,
@@ -273,11 +282,16 @@ public sealed class PostsController : ControllerBase
                     "index.html");
             }
 
-            return post.Clone();
+            return (post.Clone(), notif);
         });
 
-        if (updated is null) return NotFound(new { message = $"Post '{id}' not found." });
-        return Ok(updated);
+        if (reactOutcome.Post is null) return NotFound(new { message = $"Post '{id}' not found." });
+
+        _events.Broadcast("post:reacted", new { postId = id, reactions = reactOutcome.Post.Reactions, actorId = userId, reactionType });
+        if (reactOutcome.Notification is not null)
+            _events.Broadcast("notification:created", reactOutcome.Notification, reactOutcome.Notification.UserId);
+
+        return Ok(reactOutcome.Post);
     }
 
     [HttpGet("{id}/comments")]
@@ -311,10 +325,10 @@ public sealed class PostsController : ControllerBase
 
         var currentUserId = HttpContext.ResolveActorUserId(request.AuthorId);
 
-        var outcome = await _store.MutateAsync<(int Status, string? Error, CommentEntity? Comment)>(db =>
+        var outcome = await _store.MutateAsync<(int Status, string? Error, CommentEntity? Comment, int CommentsCount, NotificationEntity? Notification)>(db =>
         {
             var post = db.Posts.FirstOrDefault(p => p.Id == id);
-            if (post is null) return (StatusCodes.Status404NotFound, $"Post '{id}' not found.", null);
+            if (post is null) return (StatusCodes.Status404NotFound, $"Post '{id}' not found.", null, 0, null);
 
             var parentId = !string.IsNullOrWhiteSpace(request.ParentCommentId)
                 ? request.ParentCommentId.Trim()
@@ -322,7 +336,7 @@ public sealed class PostsController : ControllerBase
 
             if (parentId is not null && !db.Comments.Any(c => c.Id == parentId && c.PostId == id))
             {
-                return (StatusCodes.Status400BadRequest, "Parent comment does not exist on this post.", null);
+                return (StatusCodes.Status400BadRequest, "Parent comment does not exist on this post.", null, 0, null);
             }
 
             var commentId = !string.IsNullOrWhiteSpace(request.Id) && !db.Comments.Any(c => c.Id == request.Id.Trim())
@@ -346,7 +360,7 @@ public sealed class PostsController : ControllerBase
             post.CommentsCount = post.Comments.Count;
 
             var actor = db.Users.FirstOrDefault(u => u.Id == currentUserId);
-            JsonDataStore.AddNotificationUnsafe(
+            var notif = JsonDataStore.AddNotificationUnsafe(
                 db,
                 post.AuthorId,
                 currentUserId,
@@ -355,11 +369,15 @@ public sealed class PostsController : ControllerBase
                 $"commented on your post: {post.Title}.",
                 "index.html");
 
-            return (StatusCodes.Status201Created, null, comment.Clone());
+            return (StatusCodes.Status201Created, null, comment.Clone(), post.CommentsCount, notif);
         });
 
         if (outcome.Status != StatusCodes.Status201Created)
             return StatusCode(outcome.Status, new { message = outcome.Error });
+
+        _events.Broadcast("comment:created", new { postId = id, comment = outcome.Comment, commentsCount = outcome.CommentsCount });
+        if (outcome.Notification is not null)
+            _events.Broadcast("notification:created", outcome.Notification, outcome.Notification.UserId);
 
         return StatusCode(StatusCodes.Status201Created, outcome.Comment);
     }
@@ -394,6 +412,7 @@ public sealed class PostsController : ControllerBase
         });
 
         if (updated is null) return NotFound(new { message = "Comment not found." });
+        _events.Broadcast("comment:reacted", new { postId, commentId, reactions = updated.Reactions });
         return Ok(updated);
     }
 
@@ -401,18 +420,18 @@ public sealed class PostsController : ControllerBase
     public async Task<IActionResult> DeleteComment(string postId, string commentId)
     {
         var actorId = HttpContext.ResolveActorUserId();
-        var outcome = await _store.MutateAsync<(int Status, string? Error, int RemovedCount)>(db =>
+        var outcome = await _store.MutateAsync<(int Status, string? Error, int RemovedCount, int CommentsCount, List<string> RemovedIds)>(db =>
         {
             var post = db.Posts.FirstOrDefault(p => p.Id == postId);
-            if (post is null) return (StatusCodes.Status404NotFound, "Post not found.", 0);
+            if (post is null) return (StatusCodes.Status404NotFound, "Post not found.", 0, 0, new List<string>());
 
             var target = db.Comments.FirstOrDefault(c => c.Id == commentId && c.PostId == postId);
-            if (target is null) return (StatusCodes.Status404NotFound, "Comment not found.", 0);
+            if (target is null) return (StatusCodes.Status404NotFound, "Comment not found.", 0, 0, new List<string>());
 
             if (!string.Equals(target.AuthorId, actorId, StringComparison.Ordinal) &&
                 !string.Equals(post.AuthorId, actorId, StringComparison.Ordinal))
             {
-                return (StatusCodes.Status403Forbidden, "Only the comment author or post author can delete this comment.", 0);
+                return (StatusCodes.Status403Forbidden, "Only the comment author or post author can delete this comment.", 0, 0, new List<string>());
             }
 
             var toRemove = new HashSet<string> { commentId };
@@ -433,12 +452,13 @@ public sealed class PostsController : ControllerBase
             db.Comments.RemoveAll(c => c.PostId == postId && toRemove.Contains(c.Id));
             post.Comments.RemoveAll(c => toRemove.Contains(c.Id));
             post.CommentsCount = post.Comments.Count;
-            return (StatusCodes.Status200OK, null, toRemove.Count);
+            return (StatusCodes.Status200OK, null, toRemove.Count, post.CommentsCount, toRemove.ToList());
         });
 
         if (outcome.Status != StatusCodes.Status200OK)
             return StatusCode(outcome.Status, new { message = outcome.Error });
 
+        _events.Broadcast("comment:deleted", new { postId, commentId, removedIds = outcome.RemovedIds, commentsCount = outcome.CommentsCount });
         return Ok(new { deleted = true, commentId, removedCount = outcome.RemovedCount });
     }
 
@@ -453,10 +473,10 @@ public sealed class PostsController : ControllerBase
 
         var currentUserId = HttpContext.ResolveActorUserId(request.AuthorId);
 
-        var result = await _store.MutateAsync<(PostEntity? Original, PostEntity? Shared)>(db =>
+        var result = await _store.MutateAsync<(PostEntity? Original, PostEntity? Shared, NotificationEntity? Notification)>(db =>
         {
             var post = db.Posts.FirstOrDefault(p => p.Id == id);
-            if (post is null) return (null, null);
+            if (post is null) return (null, null, null);
 
             post.SharesCount++;
             PostEntity? newPost = null;
@@ -517,7 +537,7 @@ public sealed class PostsController : ControllerBase
             }
 
             var actor = db.Users.FirstOrDefault(u => u.Id == currentUserId);
-            JsonDataStore.AddNotificationUnsafe(
+            var notif = JsonDataStore.AddNotificationUnsafe(
                 db,
                 post.AuthorId,
                 currentUserId,
@@ -526,10 +546,15 @@ public sealed class PostsController : ControllerBase
                 $"reposted your showcase: {post.Title}.",
                 "index.html");
 
-            return (post.Clone(), newPost?.Clone());
+            return (post.Clone(), newPost?.Clone(), notif);
         });
 
         if (result.Original is null) return NotFound(new { message = $"Post '{id}' not found." });
+
+        _events.Broadcast("post:shared", new { postId = id, sharesCount = result.Original.SharesCount, newPost = result.Shared });
+        if (result.Notification is not null)
+            _events.Broadcast("notification:created", result.Notification, result.Notification.UserId);
+
         return Ok(new { post = result.Original, newPost = result.Shared });
     }
 }

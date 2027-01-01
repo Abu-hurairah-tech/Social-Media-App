@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using CampusConnect.Api.Data;
 using CampusConnect.Api.Security;
+using CampusConnect.Api.Services;
 using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -48,6 +49,7 @@ builder.Services.AddCors(options =>
 builder.Services.AddSingleton<PasswordHasher>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton<JsonDataStore>();
+builder.Services.AddSingleton<RealtimeEventBus>();
 
 var configuredUrls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
 var portEnv = Environment.GetEnvironmentVariable("PORT");

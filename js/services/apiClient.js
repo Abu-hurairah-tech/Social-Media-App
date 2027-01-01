@@ -64,6 +64,9 @@ export class CampusApiClient {
     this.tokenUserId = safeStorageGet(AUTH_USER_KEY) || null;
     this.discovered = false;
     this._refreshInFlight = null;
+    this._eventSource = null;
+    this._eventUserId = null;
+    this.realtimeConnected = false;
   }
 
   isBrowserSupported() {
@@ -322,6 +325,82 @@ export class CampusApiClient {
       return res.data.token;
     }
     return null;
+  }
+
+  disconnectEvents() {
+    if (this._eventSource) {
+      try { this._eventSource.close(); } catch (e) {}
+      this._eventSource = null;
+    }
+    this._eventUserId = null;
+    this.realtimeConnected = false;
+  }
+
+  subscribeEvents(userId = null, onEvent = null, onStatus = null) {
+    if (!this.isBrowserSupported() || typeof EventSource === 'undefined') return null;
+    if (this.baseUrl === null) return null;
+
+    const targetUser = userId ? String(userId) : '';
+    if (this._eventSource && this._eventUserId === targetUser) {
+      return this._eventSource;
+    }
+
+    this.disconnectEvents();
+    this._eventUserId = targetUser;
+
+    const qs = targetUser ? `?userId=${encodeURIComponent(targetUser)}` : '';
+    const streamUrl = `${this.baseUrl}/api/events/stream${qs}`;
+    let es;
+    try {
+      es = new EventSource(streamUrl);
+    } catch (e) {
+      return null;
+    }
+
+    this._eventSource = es;
+
+    const handleStatus = (connected) => {
+      this.realtimeConnected = connected;
+      if (typeof onStatus === 'function') {
+        try { onStatus(connected); } catch (e) {}
+      }
+    };
+
+    es.addEventListener('connected', () => handleStatus(true));
+    es.onopen = () => handleStatus(true);
+    es.onerror = () => {
+      // EventSource automatically reconnects in the browser
+      handleStatus(false);
+    };
+
+    const eventTypes = [
+      'post:created',
+      'post:updated',
+      'post:deleted',
+      'post:reacted',
+      'post:shared',
+      'comment:created',
+      'comment:reacted',
+      'comment:deleted',
+      'notification:created',
+      'chat:message',
+      'friends:updated'
+    ];
+
+    eventTypes.forEach((evtType) => {
+      es.addEventListener(evtType, (e) => {
+        if (typeof onEvent !== 'function') return;
+        let payload = null;
+        try {
+          payload = e && e.data ? JSON.parse(e.data) : null;
+        } catch (err) {
+          payload = null;
+        }
+        try { onEvent(evtType, payload); } catch (err) {}
+      });
+    });
+
+    return es;
   }
 }
 

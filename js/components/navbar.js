@@ -103,10 +103,50 @@ function ensureNavbarStateSubscriptions() {
     const badge = typeof document !== 'undefined' ? document.getElementById('backendStatusBadge') : null;
     if (!badge) return;
     const connected = Boolean(status && status.connected);
+    const realtime = Boolean((status && status.realtime) || state.realtimeConnected);
     badge.className = `ed-api-pill ${connected ? 'is-live' : ''}`;
-    badge.textContent = connected ? '.NET 10 Live' : 'Local Mode';
-    badge.title = connected ? 'Connected to ASP.NET Core (.NET 10) REST API' : 'Offline LocalStorage Mode';
+    badge.textContent = connected ? (realtime ? '.NET 10 · Live' : '.NET 10 API') : 'Local Mode';
+    badge.title = connected
+      ? (realtime ? 'Real-time updates active (SSE connected)' : 'Connected to ASP.NET Core (.NET 10) REST API')
+      : 'Offline LocalStorage Mode';
   });
+
+  state.subscribe('notification:new', (notif) => {
+    if (!notif || typeof document === 'undefined' || !document.body) return;
+    showLiveNotificationToast(notif);
+  });
+}
+
+function showLiveNotificationToast(notif) {
+  let stack = document.getElementById('ccLiveToastStack');
+  if (!stack) {
+    stack = document.createElement('div');
+    stack.id = 'ccLiveToastStack';
+    stack.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:340px;pointer-events:none;';
+    document.body.appendChild(stack);
+  }
+
+  const toast = document.createElement('a');
+  const base = getBasePath();
+  const targetLink = notif.link && !/^(https?:|\/)/i.test(notif.link) ? `${base}${notif.link}` : (notif.link || `${base}index.html`);
+  toast.href = targetLink;
+  toast.style.cssText = 'pointer-events:auto;display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:10px;background:var(--bg-surface,#18181b);color:var(--text-primary,#f4f4f5);border:1px solid var(--border-color,#27272a);box-shadow:0 8px 24px rgba(0,0,0,0.28);text-decoration:none;font-size:13px;line-height:1.4;opacity:0;transform:translateY(8px);transition:opacity 0.2s ease,transform 0.2s ease;';
+  toast.innerHTML = `
+    <span style="width:8px;height:8px;border-radius:50%;background:var(--color-primary,#e11d48);margin-top:5px;flex-shrink:0;"></span>
+    <span style="flex:1;"><strong>${escapeHtml(notif.actorName || 'Someone')}</strong> ${escapeHtml(notif.message || 'sent an update.')}</span>
+  `;
+
+  stack.appendChild(toast);
+  requestAnimationFrame(() => {
+    toast.style.opacity = '1';
+    toast.style.transform = 'translateY(0)';
+  });
+
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(8px)';
+    setTimeout(() => { toast.remove(); }, 250);
+  }, 5000);
 }
 
 export function getBasePath() {

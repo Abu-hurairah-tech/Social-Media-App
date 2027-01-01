@@ -10,6 +10,7 @@
 
 import { apiClient } from '../services/apiClient.js';
 import { state } from '../store/state.js';
+import { generateQrSvg } from '../utils/qrcode.js';
 
 const esc = (str) => String(str ?? '')
   .replace(/&/g, '&amp;')
@@ -30,6 +31,11 @@ function ensureModalStyles() {
     .sec-tab.active { color: var(--text-primary); border-bottom-color: var(--color-primary); }
     .sec-box { border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: var(--space-4); background: var(--bg-surface-subtle); margin-bottom: var(--space-3); }
     .sec-secret { font-family: var(--font-mono); font-size: var(--font-sm); letter-spacing: 0.08em; background: var(--bg-surface); border: 1px dashed var(--border-color-strong); padding: 8px 12px; border-radius: var(--radius-sm); word-break: break-all; }
+    .sec-qr-layout { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; margin-top: 10px; }
+    .sec-qr-card { background: #ffffff; padding: 10px; border-radius: 10px; border: 1px solid var(--border-color); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); flex-shrink: 0; }
+    .sec-qr-meta { flex: 1; min-width: 210px; }
+    .sec-secret-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .sec-secret-row .sec-secret { flex: 1; min-width: 140px; }
     .sec-recovery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
     .sec-recovery-code { font-family: var(--font-mono); font-size: var(--font-xs); text-align: center; padding: 6px; border-radius: var(--radius-sm); background: var(--bg-surface); border: 1px solid var(--border-color); font-weight: 600; }
     .sec-list-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-surface); margin-bottom: 8px; flex-wrap: wrap; }
@@ -113,13 +119,32 @@ export function openSecurityCenterModal(initialTab = 'mfa') {
           ` : ''}
           ${pendingSetup ? `
             <div class="mt-3">
-              <div class="font-xs font-weight-semibold mb-1">1. Enter this secret key in your authenticator app:</div>
-              <div class="sec-secret">${esc(pendingSetup.secret)}</div>
-              ${pendingSetup.currentCodePreview ? `<div class="font-xs text-muted mt-1">Dev mode code preview: <strong class="text-primary">${esc(pendingSetup.currentCodePreview)}</strong></div>` : ''}
-              <form id="secEnable2faForm" class="mt-3 flex gap-2 flex-wrap items-center">
-                <input type="text" id="sec2faCodeInput" class="form-control form-control-sm" style="max-width: 180px;" placeholder="6-digit code" maxlength="8" required />
-                <button type="submit" class="btn btn-primary btn-sm">Verify &amp; Enable 2FA</button>
-              </form>
+              <div class="font-xs font-weight-semibold">1. Scan this QR code in Google Authenticator, Authy, or Microsoft Authenticator:</div>
+              <div class="sec-qr-layout">
+                <div class="sec-qr-card" id="secQrCodeContainer">
+                  ${(() => {
+                    try {
+                      const uri = pendingSetup.otpAuthUri || `otpauth://totp/CampusConnect:${encodeURIComponent(user?.email || 'student')}?secret=${encodeURIComponent(pendingSetup.secret)}&issuer=CampusConnect&algorithm=SHA1&digits=6&period=30`;
+                      return generateQrSvg(uri, { size: 172, quietZone: 4 });
+                    } catch (err) {
+                      return `<div class="font-xs text-muted p-2">QR preview unavailable — use the manual key.</div>`;
+                    }
+                  })()}
+                </div>
+                <div class="sec-qr-meta">
+                  <div class="font-xs text-secondary mb-1">Or enter this setup key manually:</div>
+                  <div class="sec-secret-row">
+                    <div class="sec-secret" id="secManualSecretText">${esc(pendingSetup.secret)}</div>
+                    <button type="button" class="btn btn-outline btn-xs" id="secCopySecretBtn">Copy Key</button>
+                  </div>
+                  ${pendingSetup.currentCodePreview ? `<div class="font-xs text-muted mt-2">Dev mode code preview: <strong class="text-primary">${esc(pendingSetup.currentCodePreview)}</strong></div>` : ''}
+                  <div class="font-xs font-weight-semibold mt-3 mb-1">2. Enter the 6-digit code from your app:</div>
+                  <form id="secEnable2faForm" class="flex gap-2 flex-wrap items-center">
+                    <input type="text" id="sec2faCodeInput" class="form-control form-control-sm" style="max-width: 160px;" placeholder="000000" maxlength="8" inputmode="numeric" autocomplete="one-time-code" required />
+                    <button type="submit" class="btn btn-primary btn-sm">Verify &amp; Enable 2FA</button>
+                  </form>
+                </div>
+              </div>
             </div>
           ` : ''}
           ${lastRecoveryCodes ? `
@@ -228,13 +253,26 @@ export function openSecurityCenterModal(initialTab = 'mfa') {
       const res = await apiClient.setupTwoFactor();
       if (res && res.ok) {
         pendingSetup = res.data;
-        statusMsg = 'TOTP secret generated. Enter the 6-digit code to activate 2FA.';
+        statusMsg = 'Scan the QR code with your authenticator app and enter the 6-digit code to activate 2FA.';
         statusType = 'ok';
       } else {
         statusMsg = (res && res.data && res.data.message) || 'Could not start 2FA setup. Please sign in again.';
         statusType = 'err';
       }
       render();
+    });
+
+    modalEl.querySelector('#secCopySecretBtn')?.addEventListener('click', () => {
+      const secret = pendingSetup && pendingSetup.secret ? pendingSetup.secret : '';
+      if (!secret) return;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(secret).catch(() => {});
+      }
+      const btn = modalEl.querySelector('#secCopySecretBtn');
+      if (btn) {
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = 'Copy Key'; }, 1500);
+      }
     });
 
     modalEl.querySelector('#secEnable2faForm')?.addEventListener('submit', async (e) => {

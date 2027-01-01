@@ -71,6 +71,72 @@ function renderReactionChipsHtml(reactions) {
 }
 
 let globalPopoverListenerAttached = false;
+let globalRealtimeListenersAttached = false;
+const cardCommentRenderers = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+
+function ensureGlobalRealtimeListeners() {
+  if (globalRealtimeListenersAttached) return;
+  if (typeof state === 'undefined' || typeof state.subscribe !== 'function') return;
+  if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+  globalRealtimeListenersAttached = true;
+
+  const updateCommentUi = (postId) => {
+    if (!postId) return;
+    const card = document.getElementById(`post-${postId}`);
+    if (!card) return;
+
+    const updatedPost = state.getPostById(postId);
+    const countSpan = card.querySelector(`#counter-comments-${postId}`);
+    if (countSpan && updatedPost) {
+      countSpan.textContent = `${updatedPost.commentsCount || 0} comments`;
+      countSpan.classList.remove('rt-pulse');
+      void countSpan.offsetWidth;
+      countSpan.classList.add('rt-pulse');
+    }
+
+    const section = card.querySelector(`#commentsSection-${postId}`);
+    if (section && !section.classList.contains('hidden')) {
+      const renderFn = cardCommentRenderers ? cardCommentRenderers.get(card) : null;
+      if (typeof renderFn === 'function') {
+        const commentInput = card.querySelector(`#commentInput-${postId}`);
+        const draftValue = commentInput ? commentInput.value : null;
+        const hadFocus = commentInput && document.activeElement === commentInput;
+        renderFn();
+        if (commentInput && draftValue !== null) commentInput.value = draftValue;
+        if (commentInput && hadFocus) commentInput.focus();
+      }
+    }
+  };
+
+  state.subscribe('comment:added', (payload) => {
+    if (payload && payload.postId) updateCommentUi(payload.postId);
+  });
+
+  state.subscribe('comment:removed', (payload) => {
+    if (payload && payload.postId) updateCommentUi(payload.postId);
+  });
+
+  state.subscribe('comment:updated', (payload) => {
+    if (payload && payload.postId) updateCommentUi(payload.postId);
+  });
+
+  state.subscribe('reaction:toggled', (payload) => {
+    if (!payload || !payload.postId) return;
+    const card = document.getElementById(`post-${payload.postId}`);
+    if (card) refreshPostReactions(card, payload.postId);
+  });
+
+  state.subscribe('posts:shared', (payload) => {
+    if (!payload || !payload.postId) return;
+    const card = document.getElementById(`post-${payload.postId}`);
+    if (!card) return;
+    const updatedPost = state.getPostById(payload.postId);
+    const shareSpan = card.querySelector(`#counter-shares-${payload.postId}`);
+    if (shareSpan && updatedPost) {
+      shareSpan.textContent = `${updatedPost.sharesCount || 0} shares`;
+    }
+  });
+}
 
 function ensureGlobalPopoverListener() {
   if (globalPopoverListenerAttached) return;
@@ -710,6 +776,12 @@ function attachPostCardListeners(card, post, base = '') {
       });
     });
   };
+
+  // Register card comment renderer for live real-time in-place updates
+  if (cardCommentRenderers) {
+    cardCommentRenderers.set(card, renderComments);
+  }
+  ensureGlobalRealtimeListeners();
 
   // Toggle comments section
   if (commentToggleBtn && commentsSection) {

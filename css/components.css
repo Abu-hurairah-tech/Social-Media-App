@@ -596,3 +596,14 @@ textarea.form-control { resize: vertical; min-height: 80px; }
   animation: editorialEnter 420ms var(--ease-editorial) both;
   animation-delay: calc(var(--stagger, 0) * 55ms);
 }
+
+@keyframes rtCounterPulse {
+  0% { color: var(--color-primary); transform: scale(1); }
+  50% { color: var(--color-primary); transform: scale(1.08); }
+  100% { color: inherit; transform: scale(1); }
+}
+
+.rt-pulse {
+  display: inline-block;
+  animation: rtCounterPulse 650ms ease;
+}

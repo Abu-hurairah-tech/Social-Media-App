@@ -53,11 +53,249 @@ export class StateManager {
     this.data = this.loadState();
     this.backendConnected = false;
     this.backendInfo = null;
+    this.realtimeConnected = false;
     this._syncInFlight = null;
     this._syncQueue = Promise.resolve();
+    this._broadcastChannel = null;
+
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        this._broadcastChannel = new BroadcastChannel('campusconnect_realtime_v1');
+        this._broadcastChannel.onmessage = (e) => {
+          if (e && e.data && e.data.type) {
+            this.applyRealtimeEvent(e.data.type, e.data.payload, true);
+          }
+        };
+      } catch (e) {}
+    }
 
     if (apiClient && typeof apiClient.isBrowserSupported === 'function' && apiClient.isBrowserSupported()) {
       this.syncFromBackend();
+    }
+  }
+
+  _broadcastLocal(type, payload) {
+    if (this._broadcastChannel) {
+      try {
+        this._broadcastChannel.postMessage({ type, payload });
+      } catch (e) {}
+    }
+  }
+
+  connectRealtime() {
+    if (!this.backendConnected || !apiClient || typeof apiClient.subscribeEvents !== 'function') return;
+    const userId = this.data ? this.data.currentUserId : null;
+    apiClient.subscribeEvents(
+      userId,
+      (eventType, payload) => this.applyRealtimeEvent(eventType, payload, false),
+      (connected) => {
+        this.realtimeConnected = connected;
+        this.publish('realtime:status', { connected });
+        this.publish('backend:status', {
+          connected: this.backendConnected,
+          realtime: connected,
+          info: this.backendInfo
+        });
+      }
+    );
+  }
+
+  applyRealtimeEvent(eventType, payload, fromLocalTab = false) {
+    if (!payload && eventType !== 'friends:updated') return;
+
+    switch (eventType) {
+      case 'comment:created': {
+        const postId = payload.postId || (payload.comment && payload.comment.postId);
+        const comment = payload.comment;
+        if (!postId || !comment || !comment.id) return;
+
+        if (!Array.isArray(this.data.comments)) this.data.comments = [];
+        const exists = this.data.comments.some((c) => c.id === comment.id);
+        if (!exists) {
+          this.data.comments.push(comment);
+        }
+
+        const post = this.data.posts.find((p) => p.id === postId);
+        if (post) {
+          if (!Array.isArray(post.comments)) post.comments = [];
+          if (!post.comments.some((c) => c.id === comment.id)) {
+            post.comments.push(comment);
+          }
+          post.commentsCount = typeof payload.commentsCount === 'number'
+            ? payload.commentsCount
+            : post.comments.length;
+        }
+
+        this.saveState();
+        this.publish('comment:added', { postId, comment, commentsCount: post ? post.commentsCount : undefined, isRemote: true, fromLocalTab });
+        this.publish('comments:updated', { postId });
+        break;
+      }
+
+      case 'comment:deleted': {
+        const postId = payload.postId;
+        const removedIds = Array.isArray(payload.removedIds)
+          ? payload.removedIds
+          : (payload.commentId ? [payload.commentId] : []);
+        if (!postId || removedIds.length === 0) return;
+
+        const removedSet = new Set(removedIds);
+        if (Array.isArray(this.data.comments)) {
+          this.data.comments = this.data.comments.filter((c) => !(c.postId === postId && removedSet.has(c.id)));
+        }
+        const post = this.data.posts.find((p) => p.id === postId);
+        if (post) {
+          if (Array.isArray(post.comments)) {
+            post.comments = post.comments.filter((c) => !removedSet.has(c.id));
+          }
+          post.commentsCount = typeof payload.commentsCount === 'number'
+            ? payload.commentsCount
+            : (Array.isArray(post.comments) ? post.comments.length : 0);
+        }
+
+        this.saveState();
+        this.publish('comment:removed', { postId, removedIds, commentsCount: post ? post.commentsCount : 0, isRemote: true });
+        this.publish('comments:updated', { postId });
+        break;
+      }
+
+      case 'comment:reacted': {
+        const { postId, commentId, reactions } = payload;
+        if (!postId || !commentId || !reactions) return;
+        const c = (this.data.comments || []).find((x) => x.id === commentId && x.postId === postId);
+        if (c) c.reactions = reactions;
+        const post = this.data.posts.find((p) => p.id === postId);
+        const embedded = post && Array.isArray(post.comments)
+          ? post.comments.find((x) => x.id === commentId)
+          : null;
+        if (embedded) embedded.reactions = reactions;
+        this.saveState();
+        this.publish('comment:updated', { postId, commentId, reactions });
+        break;
+      }
+
+      case 'post:created': {
+        if (!payload.id) return;
+        if (this.data.posts.some((p) => p.id === payload.id)) return;
+        this.data.posts.unshift(payload);
+        this.saveState();
+        this.publish('posts:created', payload);
+        this.publish('state:posts', this.data.posts);
+        break;
+      }
+
+      case 'post:updated': {
+        if (!payload.id) return;
+        const idx = this.data.posts.findIndex((p) => p.id === payload.id);
+        if (idx > -1) {
+          this.data.posts[idx] = { ...this.data.posts[idx], ...payload };
+          this.saveState();
+          this.publish('post:updated', this.data.posts[idx]);
+          this.publish('posts:updated', this.data.posts);
+        }
+        break;
+      }
+
+      case 'post:deleted': {
+        const postId = payload.postId;
+        if (!postId) return;
+        const prevLen = this.data.posts.length;
+        this.data.posts = this.data.posts.filter((p) => p.id !== postId);
+        if (Array.isArray(this.data.comments)) {
+          this.data.comments = this.data.comments.filter((c) => c.postId !== postId);
+        }
+        if (this.data.posts.length !== prevLen) {
+          this.saveState();
+          this.publish('posts:deleted', { postId });
+          this.publish('state:posts', this.data.posts);
+        }
+        break;
+      }
+
+      case 'post:reacted': {
+        const { postId, reactions } = payload;
+        if (!postId || !reactions) return;
+        const post = this.data.posts.find((p) => p.id === postId);
+        if (!post) return;
+        post.reactions = reactions;
+        this.saveState();
+        this.publish('reaction:toggled', { postId, reactions, isRemote: true });
+        break;
+      }
+
+      case 'post:shared': {
+        const { postId, sharesCount, newPost } = payload;
+        const orig = this.data.posts.find((p) => p.id === postId);
+        if (orig && typeof sharesCount === 'number') {
+          orig.sharesCount = sharesCount;
+        }
+        let addedNew = false;
+        if (newPost && newPost.id && !this.data.posts.some((p) => p.id === newPost.id)) {
+          this.data.posts.unshift(newPost);
+          addedNew = true;
+        }
+        this.saveState();
+        this.publish('posts:shared', { postId, sharesCount, newPost: addedNew ? newPost : null, isRemote: true });
+        break;
+      }
+
+      case 'notification:created': {
+        if (!payload.id) return;
+        if (!Array.isArray(this.data.notifications)) this.data.notifications = [];
+        if (this.data.notifications.some((n) => n.id === payload.id)) return;
+        this.data.notifications.unshift(payload);
+        this.saveState();
+        this.publish('notifications:updated', this.getNotifications());
+        this.publish('notification:new', payload);
+        break;
+      }
+
+      case 'chat:message': {
+        const { roomId, message, lastMessageSnippet, lastMessageTimestamp } = payload;
+        if (!roomId || !message || !message.id) return;
+        if (!Array.isArray(this.data.messages)) this.data.messages = [];
+        const exists = this.data.messages.some((m) => m.id === message.id);
+        if (!exists) {
+          this.data.messages.push(message);
+        }
+        const conv = (this.data.conversations || []).find((c) => c.id === roomId);
+        if (conv) {
+          conv.lastMessage = message.text;
+          conv.lastMessageSnippet = lastMessageSnippet || String(message.text || '').slice(0, 140);
+          conv.lastMessageTimestamp = lastMessageTimestamp || message.timestamp;
+          if (!exists && message.senderId !== this.data.currentUserId) {
+            conv.unreadCount = (conv.unreadCount || 0) + 1;
+          }
+        }
+        this.saveState();
+        this.publish('messages:sent', message);
+        this.publish('conversations:updated', this.getConversations());
+        break;
+      }
+
+      case 'friends:updated': {
+        if (this.backendConnected && apiClient && apiClient.isBrowserSupported()) {
+          const uid = this.data.currentUserId;
+          Promise.all([
+            apiClient.request('GET', `/api/friends?userId=${encodeURIComponent(uid || '')}`, undefined, uid),
+            apiClient.request('GET', `/api/friends/requests?userId=${encodeURIComponent(uid || '')}`, undefined, uid)
+          ]).then(([friendsRes, reqRes]) => {
+            const current = this.getCurrentUser();
+            if (current && friendsRes && friendsRes.ok && Array.isArray(friendsRes.data)) {
+              current.friends = friendsRes.data.map((f) => f.id);
+            }
+            if (reqRes && reqRes.ok && reqRes.data) {
+              const incoming = Array.isArray(reqRes.data.incoming) ? reqRes.data.incoming : [];
+              const outgoing = Array.isArray(reqRes.data.outgoing) ? reqRes.data.outgoing : [];
+              this.data.friendRequests = [...incoming, ...outgoing];
+            }
+            this.saveState();
+            this.publish('friends:updated', this.getFriends());
+            this.publish('friendRequests:updated', this.getFriendRequests());
+          }).catch(() => {});
+        }
+        break;
+      }
     }
   }
 
@@ -125,6 +363,8 @@ export class StateManager {
         if (nextUserId) {
           await apiClient.ensureDemoToken(nextUserId);
         }
+
+        this.connectRealtime();
 
         this.publish('backend:synced', snapshot);
         this.publish('posts:created', null);
@@ -319,6 +559,7 @@ export class StateManager {
       const p = apiClient.ensureDemoToken(nextId);
       if (p && typeof p.catch === 'function') p.catch(() => {});
     }
+    this.connectRealtime();
     this.publish('auth:changed', this.getCurrentUser());
   }
 
@@ -507,6 +748,10 @@ export class StateManager {
     } else if (apiClient && typeof apiClient.clearToken === 'function') {
       apiClient.clearToken();
     }
+    if (apiClient && typeof apiClient.disconnectEvents === 'function') {
+      apiClient.disconnectEvents();
+    }
+    this.realtimeConnected = false;
     this.data.currentUserId = null;
     this.saveState();
     this.publish('auth:logout', null);
@@ -589,6 +834,7 @@ export class StateManager {
     this.data.posts.unshift(newPost);
     this.saveState();
     this._syncApi('POST', '/api/posts', newPost);
+    this._broadcastLocal('post:created', newPost);
     this.publish('posts:created', newPost);
     this.publish('state:posts', this.data.posts);
     this.publish('posts:updated', this.data.posts);
@@ -646,6 +892,7 @@ export class StateManager {
 
     this.saveState();
     this._syncApi('POST', `/api/posts/${encodeURIComponent(postId)}/reactions`, { reactionType, userId: currentUserId });
+    this._broadcastLocal('post:reacted', { postId, reactions: post.reactions });
     this.publish('reaction:toggled', { postId, reactionType, reactions: post.reactions });
     this.publish('state:posts', this.data.posts);
     this.publish('posts:updated', this.data.posts);
@@ -692,6 +939,7 @@ export class StateManager {
       parentCommentId: newComment.parentCommentId,
       parentId: newComment.parentId
     });
+    this._broadcastLocal('comment:created', { postId, comment: newComment, commentsCount: post.commentsCount });
     this.publish('comments:created', newComment);
     this.publish('state:posts', this.data.posts);
     this.publish('posts:updated', this.data.posts);

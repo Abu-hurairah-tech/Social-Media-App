@@ -180,7 +180,7 @@ public sealed class JsonDataStore
         }
     }
 
-    public static void AddNotificationUnsafe(
+    public static NotificationEntity? AddNotificationUnsafe(
         CampusDatabase db,
         string recipientUserId,
         string actorId,
@@ -192,11 +192,11 @@ public sealed class JsonDataStore
         if (string.IsNullOrWhiteSpace(recipientUserId) ||
             string.Equals(recipientUserId, actorId, StringComparison.Ordinal))
         {
-            return;
+            return null;
         }
 
         db.Notifications ??= new();
-        db.Notifications.Insert(0, new NotificationEntity
+        var notif = new NotificationEntity
         {
             Id = $"n_{Guid.NewGuid().ToString("N")[..8]}",
             UserId = recipientUserId,
@@ -207,7 +207,8 @@ public sealed class JsonDataStore
             Link = link,
             IsRead = false,
             CreatedAt = DateTime.UtcNow.ToString("O")
-        });
+        };
+        db.Notifications.Insert(0, notif);
 
         // Cap notifications at 100 per recipient
         var userCount = 0;
@@ -229,6 +230,7 @@ public sealed class JsonDataStore
                 }
             }
         }
+        return notif.Clone();
     }
 
     public static void AddAuditLogUnsafe(

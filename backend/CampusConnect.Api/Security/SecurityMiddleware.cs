@@ -85,7 +85,8 @@ public sealed class SecurityHeadersMiddleware
                     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'";
             }
 
-            if (context.Request.Path.StartsWithSegments("/api"))
+            if (context.Request.Path.StartsWithSegments("/api") &&
+                !context.Request.Path.StartsWithSegments("/api/events/stream"))
             {
                 headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
                 headers["Pragma"] = "no-cache";

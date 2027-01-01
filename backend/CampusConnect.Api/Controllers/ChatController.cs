@@ -1,6 +1,7 @@
 using CampusConnect.Api.Data;
 using CampusConnect.Api.Models;
 using CampusConnect.Api.Security;
+using CampusConnect.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CampusConnect.Api.Controllers;
@@ -10,10 +11,12 @@ namespace CampusConnect.Api.Controllers;
 public sealed class ChatController : ControllerBase
 {
     private readonly JsonDataStore _store;
+    private readonly RealtimeEventBus _events;
 
-    public ChatController(JsonDataStore store)
+    public ChatController(JsonDataStore store, RealtimeEventBus events)
     {
         _store = store;
+        _events = events;
     }
 
     [HttpGet("conversations")]
@@ -125,14 +128,14 @@ public sealed class ChatController : ControllerBase
             return BadRequest(new { message = "Message text cannot be empty." });
 
         var actorId = HttpContext.ResolveActorUserId();
-        var outcome = await _store.MutateAsync<(int Status, string? Error, MessageEntity? Message)>(db =>
+        var outcome = await _store.MutateAsync<(int Status, string? Error, MessageEntity? Message, List<string> Participants, string? LastMessageSnippet, string? LastMessageTimestamp)>(db =>
         {
             var conv = db.Conversations.FirstOrDefault(c => c.Id == roomId);
             if (conv is null)
-                return (StatusCodes.Status404NotFound, $"Conversation '{roomId}' not found.", null);
+                return (StatusCodes.Status404NotFound, $"Conversation '{roomId}' not found.", null, new List<string>(), null, null);
 
             if (!conv.Participants.Contains(actorId))
-                return (StatusCodes.Status403Forbidden, "You are not a participant in this conversation.", null);
+                return (StatusCodes.Status403Forbidden, "You are not a participant in this conversation.", null, new List<string>(), null, null);
 
             // Allow senderId to be either the caller or another room participant (supports simulated peer auto-reply)
             var requestedSender = request.SenderId?.Trim();
@@ -141,7 +144,7 @@ public sealed class ChatController : ControllerBase
                 : actorId;
 
             if (!string.IsNullOrWhiteSpace(requestedSender) && !conv.Participants.Contains(requestedSender))
-                return (StatusCodes.Status403Forbidden, "Sender must be a participant in this conversation.", null);
+                return (StatusCodes.Status403Forbidden, "Sender must be a participant in this conversation.", null, new List<string>(), null, null);
 
             var now = DateTime.UtcNow.ToString("O");
             var msgId = !string.IsNullOrWhiteSpace(request.Id) && !db.Messages.Any(m => m.Id == request.Id.Trim())
@@ -178,11 +181,19 @@ public sealed class ChatController : ControllerBase
             }
             conv.UnreadCount = conv.UnreadByUser.GetValueOrDefault(actorId);
 
-            return (StatusCodes.Status201Created, null, msg.Clone());
+            return (StatusCodes.Status201Created, null, msg.Clone(), new List<string>(conv.Participants), conv.LastMessageSnippet, conv.LastMessageTimestamp);
         });
 
         if (outcome.Status != StatusCodes.Status201Created)
             return StatusCode(outcome.Status, new { message = outcome.Error });
+
+        _events.BroadcastToUsers("chat:message", new
+        {
+            roomId,
+            message = outcome.Message,
+            lastMessageSnippet = outcome.LastMessageSnippet,
+            lastMessageTimestamp = outcome.LastMessageTimestamp
+        }, outcome.Participants);
 
         return StatusCode(StatusCodes.Status201Created, outcome.Message);
     }
